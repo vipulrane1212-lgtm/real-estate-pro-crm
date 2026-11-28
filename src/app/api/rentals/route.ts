@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { RentalRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -27,8 +27,12 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based visibility
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation
+    const canSeeAllRentals =
+      auth.isSuperAdmin ||
+      canUsePrivilege(auth, 'view_all_leads') ||
+      canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canSeeAllRentals) {
       if (!auth.employeeId) {
         return NextResponse.json({ rentals: [] });
       }
@@ -185,12 +189,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Agreement start and end dates are required' }, { status: 400 });
     }
 
-    // Determine agent
-    let targetAgentId = agent_id;
-    if (!targetAgentId && !auth.isAdmin) {
-      targetAgentId = auth.employeeId;
-    }
-    if (!targetAgentId) {
+    // Determine agent (restrict cross-agent assignment to privileged users)
+    const canAssignRentals = auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
+    let targetAgentId = canAssignRentals ? agent_id || auth.employeeId : auth.employeeId;
+    if (!targetAgentId && auth.isSuperAdmin) {
       const fallbackEmp = await query<{ id: string }>(
         'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
       );

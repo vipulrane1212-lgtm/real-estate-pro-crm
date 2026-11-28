@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead, Property } from '@/lib/supabase/types';
 
@@ -51,6 +55,10 @@ export async function GET(request: Request) {
     }
 
     const lead = leadRows[0];
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAll && lead.assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: Cannot view matched properties for another employee lead.');
+    }
     const leadLocation = (lead.location || lead.preferred_location || '').toLowerCase().trim();
     const leadType = (lead.lead_type || 'buy').toLowerCase();
     const leadReq = (lead.requirement || '').toLowerCase();

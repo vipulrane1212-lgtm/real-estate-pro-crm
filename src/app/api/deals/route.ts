@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Deal } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -27,8 +30,12 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based access control
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation
+    const canSeeAllDeals =
+      auth.isSuperAdmin ||
+      canUsePrivilege(auth, 'view_all_leads') ||
+      canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canSeeAllDeals) {
       if (!auth.employeeId) {
         return NextResponse.json({ deals: [] });
       }
@@ -152,13 +159,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Valid final deal value is required' }, { status: 400 });
     }
 
-    // Determine closing agent
-    let targetEmployeeId = employee_id;
+    // Determine closing agent (employees without edit_deals_brokerage only close own deals)
+    const canAssignDeal = auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
+    let targetEmployeeId = canAssignDeal ? employee_id : auth.employeeId;
     if (!targetEmployeeId) {
       const leadRow = await query<{ assigned_to: string }>('SELECT assigned_to FROM public.leads WHERE id = $1', [targetLeadId]);
-      targetEmployeeId = leadRow[0]?.assigned_to || auth.employeeId;
+      targetEmployeeId = canAssignDeal
+        ? leadRow[0]?.assigned_to || auth.employeeId
+        : auth.employeeId;
     }
-    if (!targetEmployeeId && auth.isAdmin) {
+    if (!targetEmployeeId && auth.isSuperAdmin) {
       const fallbackEmp = await query<{ id: string }>(
         'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
       );

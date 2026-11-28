@@ -1,6 +1,10 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { parseSessionFromHeader, decodeSessionToken, SESSION_COOKIE_NAME } from '@/lib/auth/session';
+import {
+  parseSessionFromHeader,
+  verifySessionToken,
+  SESSION_COOKIE_NAME,
+} from '@/lib/auth/session';
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({
@@ -18,24 +22,29 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/settings') ||
     pathname.startsWith('/leads') ||
     pathname.startsWith('/properties') ||
+    pathname.startsWith('/rentals') ||
+    pathname.startsWith('/projects') ||
     pathname.startsWith('/follow-ups') ||
     pathname.startsWith('/site-visits') ||
     pathname.startsWith('/documents') ||
     pathname.startsWith('/calls') ||
     pathname.startsWith('/whatsapp') ||
     pathname.startsWith('/brokerage') ||
+    pathname.startsWith('/attendance') ||
     pathname.startsWith('/accounts') ||
-    pathname.startsWith('/reports');
+    pathname.startsWith('/reports') ||
+    pathname.startsWith('/neural-monitor') ||
+    pathname.startsWith('/salary-incentives');
 
-  // Check Local Session Cookie first (from parsed request cookies or raw header)
+  // Verify HMAC-signed local session cookie first
   const cookieVal = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  let localSession = cookieVal ? decodeSessionToken(cookieVal) : null;
+  let localSession = cookieVal ? await verifySessionToken(cookieVal) : null;
   if (!localSession) {
-    localSession = parseSessionFromHeader(request.headers.get('cookie'));
+    localSession = await parseSessionFromHeader(request.headers.get('cookie'));
   }
   let isAuthenticated = !!localSession?.userId;
 
-  // If no local session cookie, check Supabase auth
+  // Fall back to Supabase auth if configured and no local signed session
   if (!isAuthenticated) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -76,7 +85,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Handle Root Route Redirect
   if (pathname === '/') {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
@@ -85,14 +93,12 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // If not authenticated and accessing protected route
   if (!isAuthenticated && isProtectedRoute) {
     const redirectUrl = new URL('/login', request.url);
     redirectUrl.searchParams.set('redirectTo', pathname);
     return NextResponse.redirect(redirectUrl);
   }
 
-  // If already authenticated and accessing auth page
   if (isAuthenticated && isAuthRoute) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
   }

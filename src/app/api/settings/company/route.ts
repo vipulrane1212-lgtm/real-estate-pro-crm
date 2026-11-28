@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/session';
+import { forbiddenResponse, getAuthContext } from '@/lib/auth/api-auth';
 import { createClient } from '@/lib/supabase/server';
 import { query } from '@/lib/db';
 import { CompanySettings } from '@/lib/supabase/types';
@@ -44,22 +44,14 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getSession();
-    let role = session?.role;
-
-    if (!role) {
-      const supabase = await createClient();
-      const { data } = await supabase.auth.getUser();
-      if (data.user) {
-        const { data: p } = await supabase.from('profiles').select('role').eq('id', data.user.id).single();
-        role = p?.role;
-      }
+    const auth = await getAuthContext();
+    if (!auth) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!role || !['super_admin', 'admin'].includes(role)) {
-      return NextResponse.json(
-        { error: 'Forbidden: Admin access required to update company profile' },
-        { status: 403 }
+    if (!auth.isSuperAdmin) {
+      return forbiddenResponse(
+        'Forbidden: Only Main Admin (Super Admin) can modify company profile settings'
       );
     }
 

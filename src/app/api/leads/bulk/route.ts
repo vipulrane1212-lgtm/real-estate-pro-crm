@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
-import { LeadStatus } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,14 +26,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'action must be one of "assign", "status", or "follow_up"' }, { status: 400 });
     }
 
-    // Role check: Only admin can reassign leads. Non-admin can only update status/followup for their assigned leads.
-    if (action === 'assign' && !auth.isAdmin) {
-      return NextResponse.json({ error: 'Forbidden: Only administrators can bulk assign leads' }, { status: 403 });
+    // Permission check: Bulk reassign requires Super Admin or 'reassign_leads' special permission
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (action === 'assign' && !canReassign) {
+      return forbiddenResponse('Forbidden: Only Super Admin or permitted managers can bulk assign leads');
     }
 
     // Filter leads if employee to ensure ownership
     let eligibleLeadIds = lead_ids;
-    if (!auth.isAdmin) {
+    if (!canSeeAll) {
       const owned = await query<{ id: string }>(
         'SELECT id FROM public.leads WHERE id = ANY($1) AND assigned_to = $2',
         [lead_ids, auth.employeeId]

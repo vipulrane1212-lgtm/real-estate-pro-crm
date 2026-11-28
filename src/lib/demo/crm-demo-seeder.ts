@@ -76,6 +76,9 @@ export async function resetAllCrmDemoData(): Promise<{ success: boolean; deleted
   const deletedCounts: Record<string, number> = {};
 
   const tables = [
+    'monthly_salary_records',
+    'company_monthly_business',
+    'business_adjustments',
     'rent_payments',
     'brokerage',
     'deals',
@@ -605,6 +608,102 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
     followUpCount++;
   }
 
+  // 14. Seed 6-Month Payroll & Company Business Archive (is_demo = true)
+  await query(`DELETE FROM public.monthly_salary_records WHERE is_demo = true`);
+  await query(`DELETE FROM public.company_monthly_business WHERE is_demo = true`);
+
+  const payrollEmps = await query<{
+    id: string;
+    full_name: string;
+    compensation_tier: string;
+    fixed_salary: string;
+    incentive_scope: string;
+    incentive_mode: string;
+    incentive_threshold: string;
+    incentive_block_size: string;
+    incentive_percentage: string;
+    incentive_block_reward: string | null;
+  }>(`
+    SELECT e.id, p.full_name, e.compensation_tier, e.fixed_salary::text,
+           e.incentive_scope, e.incentive_mode, e.incentive_threshold::text,
+           e.incentive_block_size::text, e.incentive_percentage::text,
+           e.incentive_block_reward::text
+    FROM public.employees e
+    JOIN public.profiles p ON e.user_id = p.id
+    WHERE e.is_active = true AND e.include_in_payroll = true
+  `);
+
+  const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  let histMonthsCount = 0;
+  const sampleBizHistory = [260000, 340000, 480000, 185000, 520000, 310000];
+
+  for (let mOffset = 1; mOffset <= 6; mOffset++) {
+    const d = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth() - mOffset, 15));
+    const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const companyBiz = sampleBizHistory[(mOffset - 1) % sampleBizHistory.length];
+    const dealVal = companyBiz * 50;
+
+    let monthFixedTotal = 0;
+    let monthIncTotal = 0;
+
+    for (const pe of payrollEmps) {
+      const fixed = Number(pe.fixed_salary || 12000);
+      const isMgmt = pe.compensation_tier === 'management' || pe.incentive_scope === 'company';
+      const indBiz = isMgmt ? 0 : Math.round(companyBiz * 0.65);
+      const appBiz = isMgmt ? companyBiz : indBiz;
+      const thresh = Number(pe.incentive_threshold || (isMgmt ? 100000 : 50000));
+      const eligible = Math.max(0, appBiz - thresh);
+      const blockSize = Number(pe.incentive_block_size || 100000);
+      const rate = Number(pe.incentive_percentage || (isMgmt ? 3 : 10));
+      const blockReward = pe.incentive_block_reward ? Number(pe.incentive_block_reward) : Math.round((blockSize * rate) / 100);
+      const completedBlocks = pe.incentive_mode === 'completed_blocks' && blockSize > 0
+        ? Math.floor(eligible / blockSize)
+        : 0;
+      const incAmt = pe.incentive_mode === 'completed_blocks'
+        ? completedBlocks * blockReward
+        : Math.round((eligible * rate) / 100);
+      const finalAmt = fixed + incAmt;
+
+      monthFixedTotal += fixed;
+      monthIncTotal += incAmt;
+
+      await query(`
+        INSERT INTO public.monthly_salary_records (
+          month_year, employee_id, compensation_tier, fixed_salary,
+          individual_business, company_business, applicable_business,
+          applicable_threshold, block_size_applied, completed_blocks,
+          incentive_rate_applied, incentive_mode_applied, incentive_amount,
+          bonus_adjustment, final_total_amount, status, finalized_at, paid_at, is_demo
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 0, $14, 'paid',
+          ($1 || '-28 23:55:00+05:30')::timestamptz,
+          ($1 || '-28 23:59:00+05:30')::timestamptz,
+          true
+        )
+        ON CONFLICT (month_year, employee_id, is_demo) DO NOTHING
+      `, [
+        ym, pe.id, pe.compensation_tier, fixed, indBiz, companyBiz, appBiz,
+        thresh, blockSize, completedBlocks, rate, pe.incentive_mode, incAmt, finalAmt
+      ]);
+    }
+
+    await query(`
+      INSERT INTO public.company_monthly_business (
+        month_year, total_deal_value, total_company_business,
+        closed_deals_count, rentals_count, total_payroll_fixed,
+        total_payroll_incentive, total_payroll_payout, status, finalized_at, is_demo
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, 'finalized',
+        ($1 || '-28 23:55:00+05:30')::timestamptz, true
+      )
+      ON CONFLICT (month_year, is_demo) DO NOTHING
+    `, [
+      ym, dealVal, companyBiz, 2 + (mOffset % 3), 1,
+      monthFixedTotal, monthIncTotal, monthFixedTotal + monthIncTotal
+    ]);
+    histMonthsCount++;
+  }
+
   return {
     success: true,
     seededCounts: {
@@ -621,6 +720,7 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
       projectSubmissions: projCount,
       whatsapp: waCount,
       followUps: followUpCount,
+      payrollHistoryMonths: histMonthsCount,
     },
   };
 }

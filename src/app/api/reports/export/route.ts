@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import * as XLSX from 'xlsx';
 
@@ -10,6 +14,12 @@ export async function GET(request: Request) {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'export_reports_excel')) {
+      return forbiddenResponse(
+        'Forbidden: Excel analytics export requires Super Admin permission.'
+      );
     }
 
     const { searchParams } = new URL(request.url);

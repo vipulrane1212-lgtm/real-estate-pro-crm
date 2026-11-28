@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Deal } from '@/lib/supabase/types';
 
@@ -11,8 +11,11 @@ export async function DELETE(
 ) {
   try {
     const auth = await getAuthContext();
-    if (!auth || !auth.isAdmin) {
-      return NextResponse.json({ error: 'Admin authorization required' }, { status: 403 });
+    if (!auth || (!auth.isSuperAdmin && !canUsePrivilege(auth, 'edit_deals_brokerage'))) {
+      return NextResponse.json(
+        { error: 'Forbidden: Only Super Admin or permitted managers can delete deals' },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;

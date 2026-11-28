@@ -26,8 +26,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!auth.isAdmin && auth.role !== 'super_admin') {
-      return NextResponse.json({ error: 'Forbidden: Only administrators can manage demo data' }, { status: 403 });
+    if (!auth.isSuperAdmin) {
+      return NextResponse.json(
+        { error: 'Forbidden: Only Super Admin (Main Owner) can manage showcase demo data' },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
 import { findDuplicateLead, normalizePhone } from '@/lib/leads/duplicate-check';
@@ -24,11 +24,13 @@ export async function GET(request: Request) {
     const demo = searchParams.get('demo') || 'all'; // 'all', 'real', 'only'
     const sortBy = searchParams.get('sort_by') || 'newest';
 
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+
     const conditions: string[] = [];
     const params: unknown[] = [];
 
-    // Role-based access control: Employee only sees their assigned leads
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation: Default sees ONLY assigned leads
+    if (!canSeeAllLeads) {
       if (!auth.employeeId) {
         return NextResponse.json({ leads: [], assignedCounts: {}, sourceCounts: {} });
       }
@@ -139,27 +141,39 @@ export async function GET(request: Request) {
 
     const rows = await query<Lead>(sql, params);
 
-    // Compute assigned counts and source counts across all leads (or current demo filter)
-    const countDemoCondition =
-      demo === 'real'
-        ? 'WHERE (l.is_demo IS FALSE OR l.is_demo IS NULL)'
-        : demo === 'only'
-        ? 'WHERE l.is_demo IS TRUE'
-        : '';
+    // Compute assigned counts and source counts respecting strict user isolation
+    const countConds: string[] = [];
+    const countParams: unknown[] = [];
+    if (demo === 'real' || (!includeDemo && demo !== 'only')) {
+      countConds.push(`(l.is_demo IS FALSE OR l.is_demo IS NULL)`);
+    } else if (demo === 'only') {
+      countConds.push(`l.is_demo IS TRUE`);
+    }
+    if (!canSeeAllLeads && auth.employeeId) {
+      countParams.push(auth.employeeId);
+      countConds.push(`l.assigned_to = $${countParams.length}`);
+    }
+    const countWhereClause = countConds.length > 0 ? `WHERE ${countConds.join(' AND ')}` : '';
 
     const [assignedCountsRows, sourceCountsRows] = await Promise.all([
-      query<{ assigned_to: string | null; count: string }>(`
-        SELECT l.assigned_to::text, COUNT(*)::text as count
-        FROM public.leads l
-        ${countDemoCondition}
-        GROUP BY l.assigned_to
-      `),
-      query<{ source: string; count: string }>(`
-        SELECT LOWER(l.source) as source, COUNT(*)::text as count
-        FROM public.leads l
-        ${countDemoCondition}
-        GROUP BY LOWER(l.source)
-      `),
+      canSeeAllLeads
+        ? query<{ assigned_to: string | null; count: string }>(
+            `SELECT l.assigned_to::text, COUNT(*)::text as count
+             FROM public.leads l
+             ${countWhereClause}
+             GROUP BY l.assigned_to`,
+            countParams
+          )
+        : Promise.resolve([
+            { assigned_to: auth.employeeId, count: String(rows.length) },
+          ]),
+      query<{ source: string; count: string }>(
+        `SELECT LOWER(l.source) as source, COUNT(*)::text as count
+         FROM public.leads l
+         ${countWhereClause}
+         GROUP BY LOWER(l.source)`,
+        countParams
+      ),
     ]);
 
     const assignedCounts: Record<string, number> = {};
@@ -191,11 +205,16 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       leads,
-      assignedCounts: {
-        ...assignedCounts,
-        unassigned: unassignedCount,
-        total: totalAssignedLeads,
-      },
+      assignedCounts: canSeeAllLeads
+        ? {
+            ...assignedCounts,
+            unassigned: unassignedCount,
+            total: totalAssignedLeads,
+          }
+        : {
+            ...assignedCounts,
+            total: totalAssignedLeads,
+          },
       sourceCounts,
     });
   } catch (err: unknown) {
@@ -254,11 +273,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // Determine assigned employee
-    let targetAssignedTo = assigned_to || null;
-    if (!auth.isAdmin && !targetAssignedTo) {
-      targetAssignedTo = auth.employeeId;
-    }
+    // Determine assigned employee (non-privileged employees can only create leads under self)
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
+    let targetAssignedTo = canReassign ? assigned_to || null : auth.employeeId;
 
     // Normalized phone
     const { normalized } = normalizePhone(phone);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { LeadHistoryItem } from '@/lib/supabase/types';
 
@@ -18,7 +18,7 @@ export async function GET(
     const { id } = await params;
 
     // Verify lead access
-    if (!auth.isAdmin) {
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'view_all_leads')) {
       const leadCheck = await query<{ assigned_to: string }>(
         'SELECT assigned_to FROM public.leads WHERE id = $1',
         [id]
@@ -74,7 +74,7 @@ export async function POST(
     }
 
     // Verify lead access
-    if (!auth.isAdmin) {
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'view_all_leads')) {
       const leadCheck = await query<{ assigned_to: string }>(
         'SELECT assigned_to FROM public.leads WHERE id = $1',
         [id]

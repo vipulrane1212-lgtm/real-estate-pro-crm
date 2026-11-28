@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { EmployeeDailyReport } from '@/lib/supabase/types';
 
@@ -12,11 +17,13 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role check: Only admins can view the employee daily reports & governance
-    if (!auth.isAdmin) {
-      return NextResponse.json(
-        { error: 'Forbidden: Only administrators can view employee management and daily reports' },
-        { status: 403 }
+    if (
+      !auth.isSuperAdmin &&
+      !canUsePrivilege(auth, 'view_team_analytics') &&
+      !canAccessModule(auth, 'employees', 'view')
+    ) {
+      return forbiddenResponse(
+        'Forbidden: Only Super Admin or permitted managers can view teammate performance reports'
       );
     }
 

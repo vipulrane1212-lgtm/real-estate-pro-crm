@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { RentPaymentRecord } from '@/lib/supabase/types';
 
@@ -31,14 +35,24 @@ export async function POST(
       return NextResponse.json({ error: 'month_year (YYYY-MM) is required' }, { status: 400 });
     }
 
-    // Verify rental exists
-    const rentalCheck = await query<{ id: string; monthly_rent: string; rent_due_day: number }>(
-      'SELECT id, monthly_rent, rent_due_day FROM public.rentals WHERE id = $1',
-      [id]
-    );
+    // Verify rental exists & ownership
+    const rentalCheck = await query<{
+      id: string;
+      agent_id: string | null;
+      monthly_rent: string;
+      rent_due_day: number;
+    }>('SELECT id, agent_id, monthly_rent, rent_due_day FROM public.rentals WHERE id = $1', [
+      id,
+    ]);
 
     if (rentalCheck.length === 0) {
       return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
+    }
+
+    const canManageTeamPayments =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canManageTeamPayments && rentalCheck[0].agent_id !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: Cannot record rent payments for peers.');
     }
 
     const rental = rentalCheck[0];

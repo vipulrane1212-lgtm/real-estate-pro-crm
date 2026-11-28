@@ -1,8 +1,21 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { UserRole, Profile, Employee } from '@/lib/supabase/types';
+import {
+  UserRole,
+  Profile,
+  Employee,
+  EmployeePermissions,
+  CrmModule,
+  ModulePermission,
+  SpecialPrivilegeKey,
+} from '@/lib/supabase/types';
 import { createClient } from '@/lib/supabase/client';
+import {
+  DEFAULT_EMPLOYEE_PERMISSIONS,
+  hasModuleAccess,
+  hasSpecialAccess,
+} from '@/lib/auth/permissions';
 
 interface AuthContextType {
   user: { id: string; email?: string } | null;
@@ -11,6 +24,9 @@ interface AuthContextType {
   role: UserRole;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  permissions: EmployeePermissions;
+  canModule: (crmModule: CrmModule, action?: keyof ModulePermission) => boolean;
+  canSpecial: (privilege: SpecialPrivilegeKey) => boolean;
   isLoading: boolean;
   refreshAuth: () => Promise<void>;
 }
@@ -22,6 +38,9 @@ const AuthContext = createContext<AuthContextType>({
   role: 'employee',
   isAdmin: false,
   isSuperAdmin: false,
+  permissions: DEFAULT_EMPLOYEE_PERMISSIONS,
+  canModule: () => false,
+  canSpecial: () => false,
   isLoading: true,
   refreshAuth: async () => {},
 });
@@ -30,6 +49,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [permissions, setPermissions] = useState<EmployeePermissions>(
+    DEFAULT_EMPLOYEE_PERMISSIONS
+  );
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchAuth = useCallback(async () => {
@@ -40,10 +62,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(data.user || null);
         setProfile(data.profile || null);
         setEmployee(data.employee || null);
+        setPermissions(data.permissions || DEFAULT_EMPLOYEE_PERMISSIONS);
       } else {
         setUser(null);
         setProfile(null);
         setEmployee(null);
+        setPermissions(DEFAULT_EMPLOYEE_PERMISSIONS);
       }
     } catch (err) {
       console.error('Error loading session:', err);
@@ -66,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setProfile(null);
         setEmployee(null);
+        setPermissions(DEFAULT_EMPLOYEE_PERMISSIONS);
         setIsLoading(false);
       }
     });
@@ -79,6 +104,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = role === 'admin' || role === 'super_admin';
   const isSuperAdmin = role === 'super_admin';
 
+  const canModule = useCallback(
+    (crmModule: CrmModule, action: keyof ModulePermission = 'view') =>
+      hasModuleAccess(role, permissions, crmModule, action),
+    [role, permissions]
+  );
+
+  const canSpecial = useCallback(
+    (privilege: SpecialPrivilegeKey) => hasSpecialAccess(role, permissions, privilege),
+    [role, permissions]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -88,6 +124,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role,
         isAdmin,
         isSuperAdmin,
+        permissions,
+        canModule,
+        canSpecial,
         isLoading,
         refreshAuth: fetchAuth,
       }}

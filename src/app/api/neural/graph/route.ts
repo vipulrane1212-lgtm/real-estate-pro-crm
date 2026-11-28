@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 
@@ -59,10 +64,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!auth.isAdmin && auth.role !== 'super_admin') {
-      return NextResponse.json(
-        { error: 'Forbidden: Only the business owner or admin can access the Neural Monitor.' },
-        { status: 403 }
+    if (
+      !auth.isSuperAdmin &&
+      !canUsePrivilege(auth, 'view_live_location') &&
+      !canAccessModule(auth, 'neural_monitor', 'view')
+    ) {
+      return forbiddenResponse(
+        'Forbidden: Only Super Admin or permitted managers can access the Neural Monitor.'
       );
     }
 

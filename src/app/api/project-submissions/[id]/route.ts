@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/session';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { ProjectSubmissionRecord, Property, PropertyType } from '@/lib/supabase/types';
 
@@ -27,9 +32,12 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSession();
-    if (!session) {
+    const auth = await getAuthContext();
+    if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'projects', 'view')) {
+      return forbiddenResponse('Forbidden: Access to project submissions restricted.');
     }
 
     const { id } = await params;
@@ -55,10 +63,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSession();
-    if (!session) {
+    const auth = await getAuthContext();
+    if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'approve_project_submissions')) {
+      return forbiddenResponse(
+        'Forbidden: Approving or rejecting developer projects requires Super Admin permission.'
+      );
+    }
+    const session = { userId: auth.userId };
 
     const { id } = await params;
     const body = await request.json();
@@ -240,10 +254,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSession();
-    if (!session || !['super_admin', 'admin'].includes(session.role)) {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
+    const auth = await getAuthContext();
+    if (!auth) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!auth.isSuperAdmin) {
+      return forbiddenResponse('Forbidden: Only Super Admin can delete project submissions');
+    }
+    const session = { userId: auth.userId };
 
     const { id } = await params;
 

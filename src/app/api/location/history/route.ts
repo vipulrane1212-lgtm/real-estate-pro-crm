@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 
@@ -69,6 +73,14 @@ export async function GET(request: Request) {
 
     if (!employeeId) {
       return NextResponse.json({ error: 'employee_id query param is required' }, { status: 400 });
+    }
+
+    const canViewOtherLocations =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'view_live_location');
+    if (!canViewOtherLocations && employeeId !== auth.employeeId) {
+      return forbiddenResponse(
+        'Forbidden: You cannot inspect another employee location history.'
+      );
     }
 
     const includeDemo = shouldIncludeDemo(request);

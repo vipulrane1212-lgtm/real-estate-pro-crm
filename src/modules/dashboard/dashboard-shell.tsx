@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { Expenses30DayChart, DailySpendPoint } from '@/components/charts/expenses-30day-chart';
 import { ExpiringAgreementsWidget } from '@/components/widgets/expiring-agreements-widget';
 import { LeadsBySourceWidget } from '@/components/widgets/leads-by-source-widget';
+import { SalaryIncentiveWidget } from '@/modules/dashboard/salary-incentive-widget';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 import { useAuth } from '@/modules/auth/auth-context';
 
@@ -29,7 +30,8 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ userName }: DashboardShellProps) {
-  const { isAdmin } = useAuth();
+  const { isSuperAdmin, canModule } = useAuth();
+  const canSeeExpenses = isSuperAdmin || canModule('accounts', 'view');
   const { showDemoData, setShowDemoData } = useDemoData();
   const [leadsBySource, setLeadsBySource] = useState<Array<{ source: string; count: number }>>([]);
   const [stats, setStats] = useState<DashboardStats>({
@@ -56,10 +58,13 @@ export function DashboardShell({ userName }: DashboardShellProps) {
   const fetchStats = async () => {
     try {
       setIsRefreshing(true);
-      const [resStats, resExp] = await Promise.all([
+      const requests: [Promise<Response>, Promise<Response> | null] = [
         fetch(`/api/dashboard/stats?include_demo=${showDemoData}`),
-        fetch('/api/expenses'),
-      ]);
+        canSeeExpenses ? fetch('/api/expenses') : null,
+      ];
+
+      const resStats = await requests[0];
+      const resExp = requests[1] ? await requests[1] : null;
 
       if (resStats.ok) {
         const data = await resStats.json();
@@ -71,7 +76,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         }
       }
 
-      if (resExp.ok) {
+      if (resExp && resExp.ok) {
         const expJson = await resExp.json();
         setExpenseData({
           last30Days: expJson.last30Days || [],
@@ -92,7 +97,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
     const handleToggle = () => fetchStats();
     window.addEventListener('diksha_demo_toggle', handleToggle);
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [showDemoData]);
+  }, [showDemoData, canSeeExpenses]);
 
   const metricCards = [
     {
@@ -239,16 +244,21 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         })}
       </div>
 
-      {/* Phase 5 Widgets Grid: 30-Day Expense Bar Chart + Expiring Agreements Widget */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div>
-          <Expenses30DayChart
-            data={expenseData.last30Days}
-            monthTotal={expenseData.thisMonthTotal}
-            todayTotal={expenseData.todayTotal}
-            variant="compact"
-          />
-        </div>
+      {/* Automatic Salary & Live Incentive Widget (Self-scoped for staff, full team for Super Admin) */}
+      <SalaryIncentiveWidget />
+
+      {/* Phase 5 Widgets Grid: 30-Day Expense Bar Chart (if authorized) + Expiring Agreements Widget */}
+      <div className={`grid grid-cols-1 gap-6 ${canSeeExpenses ? 'lg:grid-cols-2' : ''}`}>
+        {canSeeExpenses && (
+          <div>
+            <Expenses30DayChart
+              data={expenseData.last30Days}
+              monthTotal={expenseData.thisMonthTotal}
+              todayTotal={expenseData.todayTotal}
+              variant="compact"
+            />
+          </div>
+        )}
         <div>
           <ExpiringAgreementsWidget />
         </div>
@@ -299,7 +309,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
               Row Level Security is active on every database table. Employees view only assigned or direct team records, while Administrators maintain organization-wide governance.
             </p>
             <div className="mt-4 border-t border-amber-200/60 pt-3">
-              {isAdmin ? (
+              {isSuperAdmin ? (
                 <Link
                   href="/employees"
                   className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800"
@@ -319,29 +329,29 @@ export function DashboardShell({ userName }: DashboardShellProps) {
 
           <Card>
             <CardTitle className="text-sm">
-              {isAdmin ? 'Company Settings' : 'Quick Field Actions'}
+              {isSuperAdmin ? 'Company & Payroll Settings' : 'My Salary & Quick Actions'}
             </CardTitle>
             <p className="mt-1 text-xs text-slate-500">
-              {isAdmin
-                ? 'Configure agency profile, phone lines, and corporate details.'
-                : 'Access today’s scheduled callbacks and property inventory.'}
+              {isSuperAdmin
+                ? 'Configure agency profile, salary rules, and special permissions.'
+                : 'Track your live incentives, 6-month salary slips, and callbacks.'}
             </p>
             <div className="mt-4">
-              {isAdmin ? (
+              {isSuperAdmin ? (
                 <Link
                   href="/settings"
                   className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
                 >
                   <Building className="h-3.5 w-3.5 text-slate-500" />
-                  Edit Company Profile
+                  Edit Company &amp; Payroll Settings
                 </Link>
               ) : (
                 <Link
-                  href="/follow-ups"
+                  href="/salary-incentives"
                   className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
                 >
                   <CalendarClock className="h-3.5 w-3.5 text-amber-600" />
-                  Open Today&apos;s Follow-ups
+                  View My 6-Month Salary History
                 </Link>
               )}
             </div>

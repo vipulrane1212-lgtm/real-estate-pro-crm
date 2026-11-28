@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { BrokerageRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -26,8 +26,12 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based access control
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation
+    const canSeeAllBrokerage =
+      auth.isSuperAdmin ||
+      canUsePrivilege(auth, 'view_all_leads') ||
+      canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canSeeAllBrokerage) {
       if (!auth.employeeId) {
         return NextResponse.json({
           brokerage: [],
@@ -144,8 +148,11 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const auth = await getAuthContext();
-    if (!auth || !auth.isAdmin) {
-      return NextResponse.json({ error: 'Admin permission required to update payments' }, { status: 403 });
+    if (!auth || (!auth.isSuperAdmin && !canUsePrivilege(auth, 'edit_deals_brokerage'))) {
+      return NextResponse.json(
+        { error: 'Forbidden: Only Super Admin or permitted managers can update brokerage payments' },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();

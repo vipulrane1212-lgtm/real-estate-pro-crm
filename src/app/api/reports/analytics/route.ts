@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 
@@ -10,6 +15,16 @@ export async function GET(request: Request) {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (
+      !auth.isSuperAdmin &&
+      !canUsePrivilege(auth, 'view_team_analytics') &&
+      !canAccessModule(auth, 'reports', 'view')
+    ) {
+      return forbiddenResponse(
+        'Forbidden: Company analytics and team leaderboards are restricted by Main Admin.'
+      );
     }
 
     const includeDemo = shouldIncludeDemo(request);

@@ -1,0 +1,451 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  IndianRupee,
+  Save,
+  ShieldCheck,
+  RefreshCw,
+  CheckCircle2,
+  Sliders,
+} from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  CompensationTier,
+  IncentiveMode,
+  IncentiveScope,
+  PayrollSettings,
+} from '@/lib/supabase/types';
+
+interface EditableEmployeeComp {
+  id: string;
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  designation: string;
+  is_active: boolean;
+  compensation_tier: CompensationTier;
+  fixed_salary: number;
+  incentive_scope: IncentiveScope;
+  incentive_mode: IncentiveMode;
+  incentive_threshold: number;
+  incentive_block_size: number;
+  incentive_percentage: number;
+  incentive_block_reward: number | null;
+  is_incentive_percentage_locked: boolean;
+  include_in_payroll: boolean;
+}
+
+export function SalaryIncentiveSettings() {
+  const [settings, setSettings] = useState<PayrollSettings | null>(null);
+  const [employees, setEmployees] = useState<EditableEmployeeComp[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const loadConfig = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const res = await fetch('/api/payroll/settings');
+      if (res.ok) {
+        const json = await res.json();
+        setSettings(json.settings || null);
+        setEmployees(json.employees || []);
+      } else {
+        const err = await res.json();
+        setErrorMsg(err.error || 'Access restricted to Main Admin');
+      }
+    } catch {
+      setErrorMsg('Failed to load payroll controls');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  const updateEmpField = <K extends keyof EditableEmployeeComp>(
+    id: string,
+    field: K,
+    value: EditableEmployeeComp[K]
+  ) => {
+    setEmployees((prev) =>
+      prev.map((emp) => {
+        if (emp.id !== id) return emp;
+        const next = { ...emp, [field]: value };
+        // Clear explicit flat reward override when threshold block size or percentage changes so ₹ scales dynamically
+        if (field === 'incentive_block_size' || field === 'incentive_percentage') {
+          next.incentive_block_reward = null;
+        }
+        return next;
+      })
+    );
+  };
+
+  const applyPresetToEmployee = (id: string, tier: CompensationTier) => {
+    setEmployees((prev) =>
+      prev.map((emp) => {
+        if (emp.id !== id) return emp;
+        if (tier === 'management') {
+          return {
+            ...emp,
+            compensation_tier: 'management',
+            fixed_salary: settings?.management_default_fixed_salary ?? 20000,
+            incentive_scope: 'company',
+            incentive_mode: 'completed_blocks',
+            incentive_threshold: settings?.management_default_threshold ?? 100000,
+            incentive_block_size: settings?.management_default_block_size ?? 100000,
+            incentive_percentage: settings?.management_default_percentage ?? 3,
+            incentive_block_reward: null,
+            include_in_payroll: true,
+          };
+        }
+        return {
+          ...emp,
+          compensation_tier: tier,
+          fixed_salary: settings?.field_default_fixed_salary ?? 12000,
+          incentive_scope: 'individual',
+          incentive_mode: 'percentage_above_threshold',
+          incentive_threshold: settings?.field_default_threshold ?? 50000,
+          incentive_block_size: 0,
+          incentive_percentage: settings?.field_fixed_incentive_percentage ?? 10,
+          incentive_block_reward: null,
+          include_in_payroll: true,
+        };
+      })
+    );
+  };
+
+  const handleSaveAll = async () => {
+    if (!settings) return;
+    setIsSaving(true);
+    setSavedNotice('');
+    setErrorMsg('');
+    try {
+      const res = await fetch('/api/payroll/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          settings,
+          employeeUpdates: employees.map((e) => ({
+            employee_id: e.id,
+            compensation_tier: e.compensation_tier,
+            fixed_salary: e.fixed_salary,
+            incentive_scope: e.incentive_scope,
+            incentive_mode: e.incentive_mode,
+            incentive_threshold: e.incentive_threshold,
+            incentive_block_size: e.incentive_block_size,
+            incentive_percentage: e.incentive_percentage,
+            incentive_block_reward: e.incentive_block_reward,
+            is_incentive_percentage_locked: e.is_incentive_percentage_locked,
+            include_in_payroll: e.include_in_payroll,
+          })),
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Save failed');
+      }
+      setSavedNotice('All Salary, Threshold & Incentive Rules saved and audit logged.');
+      await loadConfig();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed saving payroll configuration');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-8 text-center text-sm text-slate-500">
+        Loading Main Admin salary & threshold controls...
+      </div>
+    );
+  }
+
+  if (errorMsg && !settings) {
+    return (
+      <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
+        {errorMsg}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-slate-900">
+              Main Admin Salary &amp; Incentive Threshold Controls
+            </h2>
+            <Badge variant="gold" className="text-[10px]">
+              Super Admin Only
+            </Badge>
+          </div>
+          <p className="mt-1 text-sm text-slate-500">
+            Configure each employee&apos;s Fixed Salary, Exempt Threshold, Milestone Block Size, and Incentive Percentage.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={loadConfig}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Reload
+          </Button>
+          <Button variant="gold" size="sm" isLoading={isSaving} onClick={handleSaveAll}>
+            <Save className="h-4 w-4" />
+            Save All Rules
+          </Button>
+        </div>
+      </div>
+
+      {savedNotice && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {savedNotice}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-800">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Global Cycle & Business Rules */}
+      {settings && (
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Sliders className="h-4 w-4 text-amber-600" />
+            Global Payroll Engine Policy
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                What Counts as &ldquo;Business&rdquo;
+              </label>
+              <select
+                value={settings.business_source}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    business_source: e.target.value as 'closed_brokerage' | 'paid_brokerage',
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                <option value="closed_brokerage">Closed Brokerage &amp; Rental Commission (Recommended)</option>
+                <option value="paid_brokerage">Collected / Paid Brokerage Receipts Only</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Monthly Closing Day (Feb auto 28/29)
+              </label>
+              <select
+                value={settings.closing_day}
+                onChange={(e) =>
+                  setSettings({ ...settings, closing_day: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                <option value={28}>28th of Month</option>
+                <option value={29}>29th of Month</option>
+                <option value={30}>30th of Month (Owner Default)</option>
+                <option value={31}>Last Calendar Day</option>
+              </select>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <ShieldCheck className="h-4 w-4 text-amber-700" />
+                1st of Month Counter Reset
+              </div>
+              <p className="mt-1 text-[11px] text-amber-800">
+                Active: On the 1st, incentive &amp; business reset to ₹0 automatically while 6+ months archive stays untouched.
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Per-Employee Compensation & Threshold Table */}
+      <Card className="overflow-hidden p-0">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <IndianRupee className="h-4 w-4 text-amber-600" />
+              Per-Employee Salary, Threshold &amp; Block Controls
+            </h3>
+            <p className="text-xs text-slate-500">
+              Completed Blocks mode pays ONLY per full completed block (e.g. 3% per full ₹1L or ₹2L after exemption).
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50/80 font-semibold uppercase tracking-wider text-slate-500 text-[10px]">
+              <tr>
+                <th className="px-3 py-2.5">Staff Member</th>
+                <th className="px-2 py-2.5 text-center">Active</th>
+                <th className="px-2 py-2.5">Preset</th>
+                <th className="px-2 py-2.5">Fixed (₹)</th>
+                <th className="px-2 py-2.5">Scope</th>
+                <th className="px-2 py-2.5">Mode</th>
+                <th className="px-2 py-2.5">Exempt (₹)</th>
+                <th className="px-2 py-2.5">Block (₹)</th>
+                <th className="px-2 py-2.5">Rate (%)</th>
+                <th className="px-3 py-2.5">Formula Preview</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {employees.map((emp) => {
+                const blockRewardPreview =
+                  emp.incentive_block_reward && emp.incentive_block_reward > 0
+                    ? emp.incentive_block_reward
+                    : Math.round((emp.incentive_block_size * emp.incentive_percentage) / 100);
+
+                return (
+                  <tr key={emp.id} className="hover:bg-slate-50/50">
+                    <td className="px-3 py-2.5">
+                      <div className="font-bold text-slate-900">{emp.full_name}</div>
+                      <div className="text-[10px] text-slate-500">{emp.designation}</div>
+                    </td>
+                    <td className="px-2 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={emp.include_in_payroll}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'include_in_payroll', e.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-amber-600 cursor-pointer"
+                      />
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <select
+                        value={emp.compensation_tier}
+                        onChange={(e) =>
+                          applyPresetToEmployee(emp.id, e.target.value as CompensationTier)
+                        }
+                        className="w-28 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                      >
+                        <option value="management">Management</option>
+                        <option value="field_staff">Field Staff</option>
+                        <option value="custom">Custom</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={emp.fixed_salary}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'fixed_salary', Number(e.target.value))
+                        }
+                        className="w-20 rounded-md border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <select
+                        value={emp.incentive_scope}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'incentive_scope', e.target.value as IncentiveScope)
+                        }
+                        className="w-24 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                      >
+                        <option value="company">Company</option>
+                        <option value="individual">Own</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <select
+                        value={emp.incentive_mode}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'incentive_mode', e.target.value as IncentiveMode)
+                        }
+                        className="w-28 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                      >
+                        <option value="completed_blocks">Blocks (Step)</option>
+                        <option value="percentage_above_threshold">% Threshold</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={emp.incentive_threshold}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'incentive_threshold', Number(e.target.value))
+                        }
+                        className="w-20 rounded-md border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </td>
+                    <td className="px-2 py-2.5">
+                      {emp.incentive_mode === 'completed_blocks' ? (
+                        <input
+                          type="number"
+                          min={1000}
+                          step={10000}
+                          value={emp.incentive_block_size || 100000}
+                          onChange={(e) =>
+                            updateEmpField(emp.id, 'incentive_block_size', Number(e.target.value))
+                          }
+                          className="w-20 rounded-md border border-amber-300 bg-amber-50/40 px-1.5 py-1 text-xs font-semibold"
+                        />
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Continuous</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={emp.incentive_percentage}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'incentive_percentage', Number(e.target.value))
+                        }
+                        className="w-14 rounded-md border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5 text-[11px] text-slate-600 min-w-[155px]">
+                      {!emp.include_in_payroll ? (
+                        <span className="text-slate-400">Excluded from payroll</span>
+                      ) : emp.incentive_mode === 'completed_blocks' ? (
+                        <span>
+                          First ₹{emp.incentive_threshold.toLocaleString('en-IN')} → ₹0; then{' '}
+                          <strong>
+                            {emp.incentive_percentage}% (₹{blockRewardPreview.toLocaleString('en-IN')})
+                          </strong>{' '}
+                          per complete ₹{(emp.incentive_block_size || 100000).toLocaleString('en-IN')} block
+                        </span>
+                      ) : (
+                        <span>
+                          First ₹{emp.incentive_threshold.toLocaleString('en-IN')} → ₹0; then{' '}
+                          <strong>{emp.incentive_percentage}%</strong> on excess
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}

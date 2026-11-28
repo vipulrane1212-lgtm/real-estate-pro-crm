@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import * as XLSX from 'xlsx';
 
@@ -10,6 +14,9 @@ export async function GET(request: Request) {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'accounts', 'view')) {
+      return forbiddenResponse('Forbidden: Expenses export restricted by Main Admin.');
     }
 
     const { searchParams } = new URL(request.url);

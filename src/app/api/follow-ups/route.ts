@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -29,8 +29,9 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based access control: Employee only sees assigned follow-ups
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation: Employee only sees assigned follow-ups
+    const canSeeAllFollowUps = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAllFollowUps) {
       if (!auth.employeeId) {
         return NextResponse.json({ followUps: [] });
       }

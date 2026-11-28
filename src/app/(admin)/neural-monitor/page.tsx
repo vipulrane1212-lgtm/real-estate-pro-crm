@@ -1,23 +1,18 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/modules/auth/auth-context';
+import React from 'react';
 import { NeuralMonitorView } from '@/modules/neural/neural-monitor-view';
+import { AccessGuard } from '@/components/auth/access-guard';
 
 export default function NeuralMonitorPage() {
-  const router = useRouter();
-  const { role, isLoading } = useAuth();
-
-  useEffect(() => {
-    if (!isLoading && role === 'employee') {
-      router.replace('/dashboard');
-    }
-  }, [role, isLoading, router]);
-
-  if (!isLoading && role === 'employee') {
-    return null;
-  }
-
-  return <NeuralMonitorView />;
+  return (
+    <AccessGuard
+      crmModule="neural_monitor"
+      specialPrivilege="view_live_location"
+      matchAny
+      redirectTo="/dashboard"
+    >
+      <NeuralMonitorView />
+    </AccessGuard>
+  );
 }

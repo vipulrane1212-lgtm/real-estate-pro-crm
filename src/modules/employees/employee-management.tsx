@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   UserPlus,
-  Shield,
   CheckCircle,
   XCircle,
   Settings2,
@@ -19,24 +18,31 @@ import {
   TrendingUp,
   Award,
   Users,
+  IndianRupee,
+  Shield,
 } from 'lucide-react';
-import { Employee, EmployeePermissions, EmployeeDailyReport, UserRole } from '@/lib/supabase/types';
+import {
+  CompensationTier,
+  Employee,
+  EmployeeDailyReport,
+  EmployeePermissions,
+  IncentiveMode,
+  IncentiveScope,
+  SpecialPrivilegeKey,
+  UserRole,
+} from '@/lib/supabase/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
-
-const MODULES = [
-  { id: 'leads', label: 'Leads' },
-  { id: 'properties', label: 'Properties' },
-  { id: 'follow_ups', label: 'Follow-ups' },
-  { id: 'site_visits', label: 'Site Visits' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'calls', label: 'Calls' },
-  { id: 'accounts', label: 'Accounts' },
-  { id: 'reports', label: 'Reports' },
-] as const;
+import { useAuth } from '@/modules/auth/auth-context';
+import {
+  DEFAULT_EMPLOYEE_PERMISSIONS,
+  DEFAULT_TRUSTED_ADMIN_PERMISSIONS,
+  MODULE_CATALOG,
+  SPECIAL_PRIVILEGE_CATALOG,
+} from '@/lib/auth/permissions';
 
 interface PerformancePayload {
   performance: EmployeeDailyReport[];
@@ -58,6 +64,7 @@ interface PerformancePayload {
 }
 
 export function EmployeeManagement() {
+  const { isSuperAdmin } = useAuth();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [perfData, setPerfData] = useState<PerformancePayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,6 +74,7 @@ export function EmployeeManagement() {
   // Modal states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditPermsModalOpen, setIsEditPermsModalOpen] = useState(false);
+  const [isEditCompModalOpen, setIsEditCompModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
   // Create form state
@@ -77,14 +85,37 @@ export function EmployeeManagement() {
     phone: '',
     designation: '',
     joiningDate: '',
-    role: 'employee' as UserRole,
+    role: 'employee' as 'employee' | 'admin',
+    compensationTier: 'field_staff' as CompensationTier,
+    fixedSalary: 12000,
+    incentiveScope: 'individual' as IncentiveScope,
+    incentiveMode: 'percentage_above_threshold' as IncentiveMode,
+    incentiveThreshold: 50000,
+    incentiveBlockSize: 0,
+    incentivePercentage: 10,
+    includeInPayroll: true,
+    permissions: DEFAULT_EMPLOYEE_PERMISSIONS as EmployeePermissions,
   });
+
+  // Edit compensation form state
+  const [compForm, setCompForm] = useState({
+    compensationTier: 'field_staff' as CompensationTier,
+    fixedSalary: 12000,
+    incentiveScope: 'individual' as IncentiveScope,
+    incentiveMode: 'percentage_above_threshold' as IncentiveMode,
+    incentiveThreshold: 50000,
+    incentiveBlockSize: 100000,
+    incentivePercentage: 10,
+    includeInPayroll: true,
+  });
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Editing permissions state
+  // Editing permissions & role state
   const [editingPermissions, setEditingPermissions] = useState<EmployeePermissions>({});
+  const [editingRole, setEditingRole] = useState<UserRole>('employee');
 
   const fetchData = async () => {
     try {
@@ -115,6 +146,65 @@ export function EmployeeManagement() {
     fetchData();
   }, []);
 
+  const applyCreateTierPreset = (tier: CompensationTier) => {
+    if (tier === 'management') {
+      setFormData((prev) => ({
+        ...prev,
+        compensationTier: 'management',
+        fixedSalary: 20000,
+        incentiveScope: 'company',
+        incentiveMode: 'completed_blocks',
+        incentiveThreshold: 100000,
+        incentiveBlockSize: 100000,
+        incentivePercentage: 3,
+      }));
+    } else if (tier === 'field_staff') {
+      setFormData((prev) => ({
+        ...prev,
+        compensationTier: 'field_staff',
+        fixedSalary: 12000,
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: 50000,
+        incentiveBlockSize: 0,
+        incentivePercentage: 10,
+      }));
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        compensationTier: 'custom',
+      }));
+    }
+  };
+
+  const applyEditTierPreset = (tier: CompensationTier) => {
+    if (tier === 'management') {
+      setCompForm((prev) => ({
+        ...prev,
+        compensationTier: 'management',
+        fixedSalary: 20000,
+        incentiveScope: 'company',
+        incentiveMode: 'completed_blocks',
+        incentiveThreshold: 100000,
+        incentiveBlockSize: 100000,
+        incentivePercentage: 3,
+      }));
+    } else if (tier === 'field_staff') {
+      setCompForm((prev) => ({
+        ...prev,
+        compensationTier: 'field_staff',
+        fixedSalary: 12000,
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: 50000,
+        incentiveBlockSize: 0,
+        incentivePercentage: 10,
+      }));
+    } else {
+      setCompForm((prev) => ({ ...prev, compensationTier: 'custom' }));
+    }
+  };
+
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -129,12 +219,11 @@ export function EmployeeManagement() {
       });
 
       const data = await res.json();
-
       if (!res.ok) {
         throw new Error(data.error || 'Failed to create employee');
       }
 
-      setSuccessMessage('Employee account successfully created');
+      setSuccessMessage('Employee account, salary rule & permissions created cleanly.');
       setIsCreateModalOpen(false);
       setFormData({
         fullName: '',
@@ -142,8 +231,17 @@ export function EmployeeManagement() {
         password: '',
         phone: '',
         designation: '',
-        joiningDate: '',
+        joiningDate: new Date().toISOString().split('T')[0],
         role: 'employee',
+        compensationTier: 'field_staff',
+        fixedSalary: 12000,
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: 50000,
+        incentiveBlockSize: 0,
+        incentivePercentage: 10,
+        includeInPayroll: true,
+        permissions: DEFAULT_EMPLOYEE_PERMISSIONS,
       });
       fetchData();
     } catch (err: unknown) {
@@ -163,18 +261,10 @@ export function EmployeeManagement() {
       });
 
       if (res.ok) {
-        setEmployees(prev =>
-          prev.map(e =>
-            e.id === employee.id
-              ? {
-                  ...e,
-                  is_active: newStatus,
-                  profile: e.profile ? { ...e.profile, is_active: newStatus } : undefined,
-                }
-              : e
-          )
-        );
         fetchData();
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to update status');
       }
     } catch (err) {
       console.error('Failed to toggle employee status:', err);
@@ -182,7 +272,8 @@ export function EmployeeManagement() {
   };
 
   const openCreateModal = () => {
-    setFormData(prev => ({
+    setErrorMessage('');
+    setFormData((prev) => ({
       ...prev,
       joiningDate: prev.joiningDate || new Date().toISOString().split('T')[0],
     }));
@@ -191,8 +282,24 @@ export function EmployeeManagement() {
 
   const openPermissionsModal = (emp: Employee) => {
     setSelectedEmployee(emp);
-    setEditingPermissions(emp.permissions || {});
+    setEditingPermissions(emp.permissions || DEFAULT_EMPLOYEE_PERMISSIONS);
+    setEditingRole(emp.profile?.role || 'employee');
     setIsEditPermsModalOpen(true);
+  };
+
+  const openCompensationModal = (emp: Employee) => {
+    setSelectedEmployee(emp);
+    setCompForm({
+      compensationTier: emp.compensation_tier || 'field_staff',
+      fixedSalary: Number(emp.fixed_salary ?? 12000),
+      incentiveScope: emp.incentive_scope || 'individual',
+      incentiveMode: emp.incentive_mode || 'percentage_above_threshold',
+      incentiveThreshold: Number(emp.incentive_threshold ?? 50000),
+      incentiveBlockSize: Number(emp.incentive_block_size ?? 100000),
+      incentivePercentage: Number(emp.incentive_percentage ?? 10),
+      includeInPayroll: emp.include_in_payroll !== false,
+    });
+    setIsEditCompModalOpen(true);
   };
 
   const handlePermissionChange = (
@@ -200,16 +307,32 @@ export function EmployeeManagement() {
     action: 'view' | 'create' | 'edit' | 'delete',
     value: boolean
   ) => {
-    setEditingPermissions(prev => {
-      const currentMod = prev[moduleKey] || { view: false, create: false, edit: false, delete: false };
+    setEditingPermissions((prev) => {
+      const existingMod = prev[moduleKey] as
+        | { view?: boolean; create?: boolean; edit?: boolean; delete?: boolean }
+        | undefined;
+      const currentMod = existingMod || { view: false, create: false, edit: false, delete: false };
       return {
         ...prev,
         [moduleKey]: {
-          ...currentMod,
+          view: Boolean(currentMod.view),
+          create: Boolean(currentMod.create),
+          edit: Boolean(currentMod.edit),
+          delete: Boolean(currentMod.delete),
           [action]: value,
         },
       };
     });
+  };
+
+  const handleSpecialPrivilegeChange = (key: SpecialPrivilegeKey, value: boolean) => {
+    setEditingPermissions((prev) => ({
+      ...prev,
+      special: {
+        ...(prev.special || {}),
+        [key]: value,
+      },
+    }));
   };
 
   const handleSavePermissions = async () => {
@@ -219,19 +342,62 @@ export function EmployeeManagement() {
       const res = await fetch(`/api/employees/${selectedEmployee.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ permissions: editingPermissions }),
+        body: JSON.stringify({
+          permissions: editingPermissions,
+          role: editingRole,
+        }),
       });
 
       if (res.ok) {
-        setEmployees(prev =>
-          prev.map(e =>
-            e.id === selectedEmployee.id ? { ...e, permissions: editingPermissions } : e
-          )
+        setSuccessMessage(
+          `Updated permissions & special trust access for ${selectedEmployee.profile?.full_name || 'staff member'}.`
         );
         setIsEditPermsModalOpen(false);
+        fetchData();
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to update permissions');
       }
     } catch (err) {
       console.error('Failed to update permissions:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveCompensation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`/api/employees/${selectedEmployee.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          compensationTier: compForm.compensationTier,
+          fixedSalary: compForm.fixedSalary,
+          incentiveScope: compForm.incentiveScope,
+          incentiveMode: compForm.incentiveMode,
+          incentiveThreshold: compForm.incentiveThreshold,
+          incentiveBlockSize: compForm.incentiveBlockSize,
+          incentivePercentage: compForm.incentivePercentage,
+          incentiveBlockReward: null,
+          includeInPayroll: compForm.includeInPayroll,
+        }),
+      });
+
+      if (res.ok) {
+        setSuccessMessage(
+          `Salary & threshold settings saved for ${selectedEmployee.profile?.full_name || 'employee'}.`
+        );
+        setIsEditCompModalOpen(false);
+        fetchData();
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to update salary rule');
+      }
+    } catch (err) {
+      console.error('Failed updating compensation:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -250,10 +416,12 @@ export function EmployeeManagement() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Employee & Performance Management
+            Employee, Salary &amp; Trust Permissions
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Real-time daily activity telemetry, agent leaderboard, team roster, and access control
+            {isSuperAdmin
+              ? 'Super Admin Control Center: Manage staff accounts, salaries, incentive thresholds, and special access grants.'
+              : 'Team performance telemetry & directory.'}
           </p>
         </div>
 
@@ -264,20 +432,16 @@ export function EmployeeManagement() {
             onClick={fetchData}
             disabled={isRefreshing}
           >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
-            />
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={openCreateModal}
-          >
-            <UserPlus className="h-4 w-4" />
-            Add Employee
-          </Button>
+          {isSuperAdmin && (
+            <Button variant="primary" size="sm" onClick={openCreateModal}>
+              <UserPlus className="h-4 w-4" />
+              Add Employee
+            </Button>
+          )}
         </div>
       </div>
 
@@ -287,7 +451,7 @@ export function EmployeeManagement() {
         </div>
       )}
 
-      {/* Real-Time Daily Activity Cards */}
+      {/* Daily Metrics */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
@@ -360,7 +524,7 @@ export function EmployeeManagement() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          Team Roster & Access ({employees.length})
+          Team Roster &amp; Access ({employees.length})
         </button>
         <button
           onClick={() => setActiveTab('performance')}
@@ -370,7 +534,7 @@ export function EmployeeManagement() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          Daily & Monthly Reports
+          Daily &amp; Monthly Reports
         </button>
         <button
           onClick={() => setActiveTab('leaderboard')}
@@ -384,7 +548,7 @@ export function EmployeeManagement() {
         </button>
       </div>
 
-      {/* TAB 1: Team Roster & Access */}
+      {/* TAB 1: Team Roster */}
       {activeTab === 'roster' && (
         <Card className="overflow-hidden p-0">
           <div className="border-b border-slate-200 px-6 py-4 bg-slate-50/50">
@@ -402,19 +566,20 @@ export function EmployeeManagement() {
             <div className="p-8">
               <EmptyState
                 title="No data yet"
-                description="No employee accounts have been created yet. Click 'Add Employee' to register your first team member."
+                description="No employee accounts have been created yet."
                 icon={UserCheck}
-                actionText="Add Employee"
-                onAction={openCreateModal}
+                actionText={isSuperAdmin ? 'Add Employee' : undefined}
+                onAction={isSuperAdmin ? openCreateModal : undefined}
               />
             </div>
           ) : (
             <>
-              {/* Mobile Employee Directory Cards (< md) */}
+              {/* Mobile Roster Cards */}
               <div className="divide-y divide-slate-200 md:hidden">
-                {employees.map(emp => {
+                {employees.map((emp) => {
                   const profile = emp.profile;
                   const isActive = emp.is_active;
+                  const isOwnerRow = profile?.role === 'super_admin';
 
                   return (
                     <div key={emp.id} className="p-4 space-y-3 bg-white">
@@ -424,7 +589,8 @@ export function EmployeeManagement() {
                             {profile?.full_name || 'Agent'}
                           </div>
                           <div className="text-xs text-slate-600 font-medium">
-                            {emp.designation} • <span className="capitalize">{profile?.role || 'employee'}</span>
+                            {emp.designation} &bull;{' '}
+                            <span className="capitalize">{profile?.role?.replace('_', ' ') || 'employee'}</span>
                           </div>
                         </div>
                         {isActive ? (
@@ -437,6 +603,17 @@ export function EmployeeManagement() {
                           </Badge>
                         )}
                       </div>
+
+                      {isSuperAdmin && emp.include_in_payroll && (
+                        <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-center justify-between">
+                          <span>Fixed: <strong>₹{(emp.fixed_salary || 0).toLocaleString('en-IN')}</strong></span>
+                          <span>
+                            {emp.incentive_mode === 'completed_blocks'
+                              ? `${emp.incentive_percentage}% / ₹${((emp.incentive_block_size || 100000) / 1000).toFixed(0)}k block`
+                              : `${emp.incentive_percentage}% > ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k`}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="space-y-1 text-xs text-slate-500">
                         {profile?.email && (
@@ -459,99 +636,26 @@ export function EmployeeManagement() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openPermissionsModal(emp)}
-                          className="flex-1 text-amber-800 border-amber-200 bg-amber-50/50 hover:bg-amber-50"
-                        >
-                          <Settings2 className="h-3.5 w-3.5" />
-                          Permissions
-                        </Button>
-                        <Button
-                          variant={isActive ? 'outline' : 'secondary'}
-                          size="sm"
-                          onClick={() => handleToggleStatus(emp)}
-                          className="flex-1"
-                        >
-                          {isActive ? 'Deactivate' : 'Activate'}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-6 py-3">Employee</th>
-                    <th className="px-6 py-3">Role & Designation</th>
-                    <th className="px-6 py-3">Joining Date</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3">Permissions</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 bg-white">
-                  {employees.map(emp => {
-                    const profile = emp.profile;
-                    const isActive = emp.is_active;
-
-                    return (
-                      <tr key={emp.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="font-semibold text-slate-900">
-                            {profile?.full_name || 'Agent'}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                            {profile?.email && (
-                              <span className="flex items-center gap-1 text-slate-600">
-                                <Mail className="h-3 w-3 text-slate-400" />
-                                {profile.email}
-                              </span>
-                            )}
-                            {profile?.phone && (
-                              <span className="flex items-center gap-1 text-slate-600">
-                                <Phone className="h-3 w-3 text-slate-400" />
-                                {profile.phone}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="font-medium text-slate-800">{emp.designation}</div>
-                          <div className="text-xs text-slate-500 capitalize">{profile?.role || 'employee'}</div>
-                        </td>
-                        <td className="px-6 py-4 text-slate-500">
-                          <div className="flex items-center gap-1.5">
-                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                            {emp.joining_date || 'N/A'}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          {isActive ? (
-                            <Badge variant="success" className="gap-1">
-                              <CheckCircle className="h-3 w-3" /> Active
-                            </Badge>
-                          ) : (
-                            <Badge variant="danger" className="gap-1">
-                              <XCircle className="h-3 w-3" /> Inactive
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-6 py-4">
-                          <button
+                      {isSuperAdmin && !isOwnerRow && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openCompensationModal(emp)}
+                            className="flex-1 text-emerald-800 border-emerald-200 bg-emerald-50/50"
+                          >
+                            <IndianRupee className="h-3.5 w-3.5" />
+                            Salary
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => openPermissionsModal(emp)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline cursor-pointer"
+                            className="flex-1 text-amber-800 border-amber-200 bg-amber-50/50"
                           >
                             <Settings2 className="h-3.5 w-3.5" />
-                            Configure Modules
-                          </button>
-                        </td>
-                        <td className="px-6 py-4 text-right">
+                            Trust Access
+                          </Button>
                           <Button
                             variant={isActive ? 'outline' : 'secondary'}
                             size="sm"
@@ -559,13 +663,141 @@ export function EmployeeManagement() {
                           >
                             {isActive ? 'Deactivate' : 'Activate'}
                           </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-6 py-3">Employee</th>
+                      <th className="px-6 py-3">Role &amp; Designation</th>
+                      {isSuperAdmin && <th className="px-6 py-3">Salary &amp; Incentive Rule</th>}
+                      <th className="px-6 py-3">Status</th>
+                      {isSuperAdmin && <th className="px-6 py-3">Special Permissions</th>}
+                      {isSuperAdmin && <th className="px-6 py-3 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 bg-white">
+                    {employees.map((emp) => {
+                      const profile = emp.profile;
+                      const isActive = emp.is_active;
+                      const isOwnerRow = profile?.role === 'super_admin';
+                      const specialGrantedCount = Object.values(emp.permissions?.special || {}).filter(Boolean).length;
+
+                      return (
+                        <tr key={emp.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="font-semibold text-slate-900">
+                              {profile?.full_name || 'Agent'}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                              {profile?.email && (
+                                <span className="flex items-center gap-1 text-slate-600">
+                                  <Mail className="h-3 w-3 text-slate-400" />
+                                  {profile.email}
+                                </span>
+                              )}
+                              {profile?.phone && (
+                                <span className="flex items-center gap-1 text-slate-600">
+                                  <Phone className="h-3 w-3 text-slate-400" />
+                                  {profile.phone}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="font-medium text-slate-800">{emp.designation}</div>
+                            <div className="text-xs text-slate-500 capitalize">
+                              {profile?.role === 'super_admin'
+                                ? 'Super Admin (Owner / God)'
+                                : profile?.role === 'admin'
+                                ? 'Trusted Admin'
+                                : 'Field Employee'}
+                            </div>
+                          </td>
+
+                          {isSuperAdmin && (
+                            <td className="px-6 py-4">
+                              {isOwnerRow || emp.include_in_payroll === false ? (
+                                <span className="text-xs text-slate-400">Owner (Not in payroll)</span>
+                              ) : (
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-xs text-slate-900">
+                                      ₹{(emp.fixed_salary || 0).toLocaleString('en-IN')}/mo
+                                    </span>
+                                    <button
+                                      onClick={() => openCompensationModal(emp)}
+                                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {emp.incentive_mode === 'completed_blocks'
+                                      ? `0 up to ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k; ${emp.incentive_percentage}% per ₹${((emp.incentive_block_size || 100000) / 1000).toFixed(0)}k (${emp.incentive_scope})`
+                                      : `0 up to ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k; ${emp.incentive_percentage}% above (${emp.incentive_scope})`}
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+                          )}
+
+                          <td className="px-6 py-4">
+                            {isActive ? (
+                              <Badge variant="success" className="gap-1">
+                                <CheckCircle className="h-3 w-3" /> Active
+                              </Badge>
+                            ) : (
+                              <Badge variant="danger" className="gap-1">
+                                <XCircle className="h-3 w-3" /> Inactive
+                              </Badge>
+                            )}
+                          </td>
+
+                          {isSuperAdmin && (
+                            <td className="px-6 py-4">
+                              {isOwnerRow ? (
+                                <Badge variant="gold" className="gap-1 text-[10px]">
+                                  <Shield className="h-3 w-3" /> Root God Access
+                                </Badge>
+                              ) : (
+                                <button
+                                  onClick={() => openPermissionsModal(emp)}
+                                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline cursor-pointer"
+                                >
+                                  <Settings2 className="h-3.5 w-3.5" />
+                                  Configure Access ({specialGrantedCount} special)
+                                </button>
+                              )}
+                            </td>
+                          )}
+
+                          {isSuperAdmin && (
+                            <td className="px-6 py-4 text-right">
+                              {!isOwnerRow && (
+                                <Button
+                                  variant={isActive ? 'outline' : 'secondary'}
+                                  size="sm"
+                                  onClick={() => handleToggleStatus(emp)}
+                                >
+                                  {isActive ? 'Deactivate' : 'Activate'}
+                                </Button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </Card>
@@ -576,7 +808,7 @@ export function EmployeeManagement() {
         <Card className="overflow-hidden p-0">
           <div className="border-b border-slate-200 px-4 sm:px-6 py-4 bg-slate-50/50">
             <h3 className="text-sm font-semibold text-slate-900">
-              Real-Time Daily & Monthly Activity Reports
+              Real-Time Daily &amp; Monthly Activity Reports
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Live breakdown of leads assigned today, calls logged, visits done, and monthly deals
@@ -592,48 +824,8 @@ export function EmployeeManagement() {
               />
             </div>
           ) : (
-            <>
-              {/* Mobile Performance Cards (< md) */}
-              <div className="divide-y divide-slate-200 md:hidden">
-                {perfData.performance.map((p) => (
-                  <div key={p.id} className="p-4 space-y-2.5 bg-white">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-sm text-slate-900">{p.name}</div>
-                        <div className="text-xs text-slate-500">{p.designation}</div>
-                      </div>
-                      <span className="font-bold text-xs text-emerald-700">
-                        ₹{p.thisMonth.brokerageEarned.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 sm:gap-1 rounded-lg bg-slate-50 border border-slate-200 p-2 text-center text-[11px]">
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">Leads</span>
-                        <strong className="text-slate-900">{p.today.leadsAssigned}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">Calls</span>
-                        <strong className="text-emerald-600">{p.today.callsLogged}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">Visits</span>
-                        <strong className="text-purple-600">{p.today.visitsDone}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">F/Ups</span>
-                        <strong className="text-amber-600">{p.today.followupsCompleted}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-400 block">Deals</span>
-                        <strong className="text-slate-900">{p.thisMonth.dealsClosed}</strong>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-6 py-3">Employee</th>
@@ -675,7 +867,6 @@ export function EmployeeManagement() {
                 </tbody>
               </table>
             </div>
-            </>
           )}
         </Card>
       )}
@@ -704,32 +895,8 @@ export function EmployeeManagement() {
               />
             </div>
           ) : (
-            <>
-              {/* Mobile Leaderboard Cards (< md) */}
-              <div className="divide-y divide-slate-200 md:hidden">
-                {perfData.leaderboard.map((agent) => (
-                  <div key={agent.employee_id} className="p-4 flex items-center justify-between gap-3 bg-white">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800 font-bold text-xs border border-amber-300">
-                        #{agent.rank}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-bold text-sm text-slate-900 truncate">{agent.name}</div>
-                        <div className="text-xs text-slate-500 truncate">{agent.designation}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {agent.active_leads} leads • {agent.deals_closed} deals
-                        </div>
-                      </div>
-                    </div>
-                    <span className="font-bold text-sm text-emerald-700 shrink-0">
-                      ₹{agent.brokerage_earned.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-6 py-3">Rank</th>
@@ -741,56 +908,36 @@ export function EmployeeManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 bg-white">
-                  {perfData.leaderboard.map((agent) => {
-                    const rankBadge =
-                      agent.rank === 1 ? (
-                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-100 text-amber-800 font-bold text-xs border border-amber-300">
-                          1
-                        </span>
-                      ) : agent.rank === 2 ? (
-                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300">
-                          2
-                        </span>
-                      ) : agent.rank === 3 ? (
-                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-50 text-amber-700 font-bold text-xs border border-amber-200">
-                          3
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 font-semibold pl-2">{agent.rank}</span>
-                      );
-
-                    return (
-                      <tr key={agent.employee_id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="px-6 py-4">{rankBadge}</td>
-                        <td className="px-6 py-4 font-semibold text-slate-900">{agent.name}</td>
-                        <td className="px-6 py-4 text-slate-500">{agent.designation}</td>
-                        <td className="px-4 py-4 text-center font-medium text-slate-700">
-                          {agent.active_leads}
-                        </td>
-                        <td className="px-4 py-4 text-center font-bold text-slate-900">
-                          {agent.deals_closed}
-                        </td>
-                        <td className="px-6 py-4 text-right font-bold text-emerald-700">
-                          ₹{agent.brokerage_earned.toLocaleString('en-IN')}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {perfData.leaderboard.map((agent) => (
+                    <tr key={agent.employee_id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="px-6 py-4 font-bold text-amber-700">#{agent.rank}</td>
+                      <td className="px-6 py-4 font-semibold text-slate-900">{agent.name}</td>
+                      <td className="px-6 py-4 text-slate-500">{agent.designation}</td>
+                      <td className="px-4 py-4 text-center font-medium text-slate-700">
+                        {agent.active_leads}
+                      </td>
+                      <td className="px-4 py-4 text-center font-bold text-slate-900">
+                        {agent.deals_closed}
+                      </td>
+                      <td className="px-6 py-4 text-right font-bold text-emerald-700">
+                        ₹{agent.brokerage_earned.toLocaleString('en-IN')}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-            </>
           )}
         </Card>
       )}
 
-      {/* Modal: Create Employee */}
+      {/* Modal: Create Employee (with Salary, Threshold & Trust Setup) */}
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title="Add New Employee"
-        description="Create credentials and profile for a new team member."
-        maxWidth="lg"
+        title="Add New Employee & Salary Structure"
+        description="Super Admin only: Create login credentials, configure Fixed Salary & Incentive Thresholds, and choose trust level."
+        maxWidth="xl"
       >
         <form onSubmit={handleCreateEmployee} className="space-y-4">
           {errorMessage && (
@@ -801,103 +948,236 @@ export function EmployeeManagement() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Full Name *
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Full Name *</label>
               <input
                 type="text"
                 required
                 value={formData.fullName}
-                onChange={e => setFormData({ ...formData, fullName: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="Rohan Sharma"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Role *
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Role Trust Level *</label>
               <select
                 value={formData.role}
-                onChange={e => setFormData({ ...formData, role: e.target.value as UserRole })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden bg-white"
+                onChange={(e) => {
+                  const newRole = e.target.value === 'admin' ? 'admin' : 'employee';
+                  setFormData((prev) => ({
+                    ...prev,
+                    role: newRole,
+                    permissions:
+                      newRole === 'admin'
+                        ? DEFAULT_TRUSTED_ADMIN_PERMISSIONS
+                        : DEFAULT_EMPLOYEE_PERMISSIONS,
+                  }));
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="employee">Employee (Agent)</option>
-                <option value="admin">Administrator</option>
+                <option value="employee">Field Employee (Isolated Self Data Only)</option>
+                <option value="admin">Trusted Admin (Management / Custom Grants)</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Email Address (Login) *
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Email Address (Login) *</label>
               <input
                 type="email"
                 required
                 value={formData.email}
-                onChange={e => setFormData({ ...formData, email: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="rohan@diksharealestate.com"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Temporary Password *
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Temporary Password *</label>
               <input
                 type="password"
                 required
                 value={formData.password}
-                onChange={e => setFormData({ ...formData, password: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="••••••••••••"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Designation *
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Designation *</label>
               <input
                 type="text"
                 required
                 value={formData.designation}
-                onChange={e => setFormData({ ...formData, designation: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
-                placeholder="Senior Sales Executive"
+                onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Sales Executive"
               />
             </div>
-
             <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Phone Number
-              </label>
+              <label className="block text-xs font-medium text-slate-700">Phone Number</label>
               <input
                 type="tel"
                 value={formData.phone}
-                onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 placeholder="+91 98765 00000"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">Joining Date</label>
+              <input
+                type="date"
+                value={formData.joiningDate}
+                onChange={(e) => setFormData({ ...formData, joiningDate: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700">
-              Joining Date
-            </label>
-            <input
-              type="date"
-              value={formData.joiningDate}
-              onChange={e => setFormData({ ...formData, joiningDate: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
-            />
+          {/* Salary & Incentive Threshold Setup Box */}
+          <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                <IndianRupee className="h-4 w-4 text-amber-600" />
+                Salary &amp; Incentive Threshold Setup
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(['field_staff', 'management', 'custom'] as const).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => applyCreateTierPreset(preset)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                      formData.compensationTier === preset
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white border border-amber-200 text-amber-900 hover:bg-amber-100'
+                    }`}
+                  >
+                    {preset === 'field_staff'
+                      ? 'Field Staff (₹12k + 10%)'
+                      : preset === 'management'
+                      ? 'Management (₹20k + 3%/₹1L)'
+                      : 'Custom Rule'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Fixed Salary (₹/mo)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={formData.fixedSalary}
+                  onChange={(e) =>
+                    setFormData({ ...formData, fixedSalary: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Business Scope
+                </label>
+                <select
+                  value={formData.incentiveScope}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      incentiveScope: e.target.value as IncentiveScope,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                >
+                  <option value="individual">Own Closed Business</option>
+                  <option value="company">Company Total Business</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Calculation Mode
+                </label>
+                <select
+                  value={formData.incentiveMode}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      incentiveMode: e.target.value as IncentiveMode,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                >
+                  <option value="percentage_above_threshold">% Above Threshold</option>
+                  <option value="completed_blocks">Completed Blocks (Step)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Exempt Buffer (₹0 up to)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={5000}
+                  value={formData.incentiveThreshold}
+                  onChange={(e) =>
+                    setFormData({ ...formData, incentiveThreshold: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                />
+              </div>
+
+              {formData.incentiveMode === 'completed_blocks' && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Block Size (e.g. ₹1L or ₹2L)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={10000}
+                    value={formData.incentiveBlockSize || 100000}
+                    onChange={(e) =>
+                      setFormData({ ...formData, incentiveBlockSize: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Incentive Rate (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={formData.incentivePercentage}
+                  onChange={(e) =>
+                    setFormData({ ...formData, incentivePercentage: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
@@ -909,108 +1189,282 @@ export function EmployeeManagement() {
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              isLoading={isSubmitting}
-            >
-              Create Account
+            <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
+              Create Account &amp; Save Rules
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Modal: Configure Permissions */}
+      {/* Modal: Edit Existing Employee Salary & Threshold Controls */}
+      <Modal
+        isOpen={isEditCompModalOpen}
+        onClose={() => setIsEditCompModalOpen(false)}
+        title={`Edit Salary & Threshold: ${selectedEmployee?.profile?.full_name || 'Agent'}`}
+        description="Super Admin control over Fixed Salary, Exempt Buffer, Block Size, and Incentive %."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSaveCompensation} className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {(['field_staff', 'management', 'custom'] as const).map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => applyEditTierPreset(tier)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                  compForm.compensationTier === tier
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {tier === 'field_staff'
+                  ? 'Field Staff Preset'
+                  : tier === 'management'
+                  ? 'Management (Priyanka) Preset'
+                  : 'Custom'}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Fixed Monthly Salary (₹)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={compForm.fixedSalary}
+                onChange={(e) =>
+                  setCompForm({ ...compForm, fixedSalary: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Business Scope</label>
+              <select
+                value={compForm.incentiveScope}
+                onChange={(e) =>
+                  setCompForm({ ...compForm, incentiveScope: e.target.value as IncentiveScope })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="individual">Own Closed Business</option>
+                <option value="company">Total Company Business</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Calculation Mode
+              </label>
+              <select
+                value={compForm.incentiveMode}
+                onChange={(e) =>
+                  setCompForm({ ...compForm, incentiveMode: e.target.value as IncentiveMode })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="completed_blocks">Completed Blocks (Must finish full block)</option>
+                <option value="percentage_above_threshold">Continuous % Above Threshold</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Exempt Business Buffer (₹0 up to)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={5000}
+                value={compForm.incentiveThreshold}
+                onChange={(e) =>
+                  setCompForm({ ...compForm, incentiveThreshold: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            {compForm.incentiveMode === 'completed_blocks' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Block Threshold Size (₹ e.g. 100000 or 200000)
+                </label>
+                <input
+                  type="number"
+                  min={1000}
+                  step={10000}
+                  value={compForm.incentiveBlockSize || 100000}
+                  onChange={(e) =>
+                    setCompForm({ ...compForm, incentiveBlockSize: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-amber-300 bg-amber-50/40 px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Incentive Percentage (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
+                value={compForm.incentivePercentage}
+                onChange={(e) =>
+                  setCompForm({ ...compForm, incentivePercentage: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={compForm.includeInPayroll}
+              onChange={(e) => setCompForm({ ...compForm, includeInPayroll: e.target.checked })}
+              className="h-4 w-4 rounded border-slate-300 text-amber-600"
+            />
+            Include this member in automated monthly salary &amp; incentive ledger
+          </label>
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsEditCompModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="gold" size="sm" isLoading={isSubmitting}>
+              Save Compensation Rule
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Configure Special Powers & Module Access ("Only One God" Super Admin Grants) */}
       <Modal
         isOpen={isEditPermsModalOpen}
         onClose={() => setIsEditPermsModalOpen(false)}
-        title={`Module Access: ${selectedEmployee?.profile?.full_name || 'Agent'}`}
-        description="Configure granular module view, create, edit, and delete permissions."
-        maxWidth="lg"
+        title={`Trust & Special Permissions: ${selectedEmployee?.profile?.full_name || 'Agent'}`}
+        description="Only Super Admin controls permissions. Grant special privileges strictly based on trust."
+        maxWidth="xl"
       >
-        <div className="space-y-4">
-          {/* Mobile Permission Cards (< md) */}
-          <div className="space-y-2.5 md:hidden">
-            {MODULES.map(mod => {
-              const currentMod = editingPermissions[mod.id] || {
-                view: false,
-                create: false,
-                edit: false,
-                delete: false,
-              };
-
-              return (
-                <div key={mod.id} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2">
-                  <div className="font-semibold text-xs text-slate-900">{mod.label}</div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {(['view', 'create', 'edit', 'delete'] as const).map(action => (
-                      <label
-                        key={action}
-                        className="flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white py-2 text-[11px] font-medium capitalize text-slate-700 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={!!currentMod[action]}
-                          onChange={e =>
-                            handlePermissionChange(mod.id, action, e.target.checked)
-                          }
-                          className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                        />
-                        {action}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+        <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+          {/* Role Selector */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div>
+              <div className="text-xs font-bold text-slate-900">Account Trust Tier</div>
+              <div className="text-[11px] text-slate-500">
+                Even Trusted Admins remain governed solely by the toggles below.
+              </div>
+            </div>
+            <select
+              value={editingRole}
+              onChange={(e) =>
+                setEditingRole(e.target.value === 'admin' ? 'admin' : 'employee')
+              }
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+            >
+              <option value="employee">Field Employee</option>
+              <option value="admin">Trusted Admin</option>
+            </select>
           </div>
 
-          <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-semibold uppercase">
-                <tr>
-                  <th className="px-4 py-2.5">Module</th>
-                  <th className="px-4 py-2.5 text-center">View</th>
-                  <th className="px-4 py-2.5 text-center">Create</th>
-                  <th className="px-4 py-2.5 text-center">Edit</th>
-                  <th className="px-4 py-2.5 text-center">Delete</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {MODULES.map(mod => {
-                  const currentMod = editingPermissions[mod.id] || {
-                    view: false,
-                    create: false,
-                    edit: false,
-                    delete: false,
-                  };
+          {/* Section 1: Special Trust Privileges */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-800">
+              Special Trust Privileges (Restricted by Default)
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {SPECIAL_PRIVILEGE_CATALOG.map((sp) => {
+                const checked = Boolean(editingPermissions.special?.[sp.key]);
+                return (
+                  <label
+                    key={sp.key}
+                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                      checked
+                        ? 'border-amber-300 bg-amber-50/70'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => handleSpecialPrivilegeChange(sp.key, e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">{sp.label}</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">{sp.description}</div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
 
-                  return (
-                    <tr key={mod.id} className="hover:bg-slate-50/50">
-                      <td className="px-4 py-2.5 font-medium text-slate-800">
-                        {mod.label}
-                      </td>
-                      {(['view', 'create', 'edit', 'delete'] as const).map(action => (
-                        <td key={action} className="px-4 py-2.5 text-center">
-                          <input
-                            type="checkbox"
-                            checked={!!currentMod[action]}
-                            onChange={e =>
-                              handlePermissionChange(mod.id, action, e.target.checked)
-                            }
-                            className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                          />
+          {/* Section 2: Module CRUD Matrix */}
+          <div className="space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              CRM Module Permissions
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 font-semibold uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5">Module</th>
+                    <th className="px-3 py-2.5 text-center">View</th>
+                    <th className="px-3 py-2.5 text-center">Create</th>
+                    <th className="px-3 py-2.5 text-center">Edit</th>
+                    <th className="px-3 py-2.5 text-center">Delete</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {MODULE_CATALOG.map((mod) => {
+                    const currentMod = (editingPermissions[mod.id] as {
+                      view?: boolean;
+                      create?: boolean;
+                      edit?: boolean;
+                      delete?: boolean;
+                    }) || {
+                      view: false,
+                      create: false,
+                      edit: false,
+                      delete: false,
+                    };
+
+                    return (
+                      <tr key={mod.id} className="hover:bg-slate-50/50">
+                        <td className="px-4 py-2">
+                          <div className="font-medium text-slate-800">{mod.label}</div>
+                          <div className="text-[10px] text-slate-400">{mod.description}</div>
                         </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {(['view', 'create', 'edit', 'delete'] as const).map((action) => (
+                          <td key={action} className="px-3 py-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={!!currentMod[action]}
+                              onChange={(e) =>
+                                handlePermissionChange(mod.id, action, e.target.checked)
+                              }
+                              className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3">
+          <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
             <Button
               variant="outline"
               size="sm"
@@ -1024,7 +1478,7 @@ export function EmployeeManagement() {
               isLoading={isSubmitting}
               onClick={handleSavePermissions}
             >
-              Save Permissions
+              Save Trust Permissions
             </Button>
           </div>
         </div>

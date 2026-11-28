@@ -1,82 +1,47 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { getSession } from '@/lib/auth/session';
 import { query } from '@/lib/db';
+import { getAuthContext } from '@/lib/auth/api-auth';
 import { Profile, Employee } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    let userId: string | null = null;
-    let userEmail: string | null = null;
-
-    // 1. Check local session cookie
-    const localSession = await getSession();
-    if (localSession?.userId) {
-      userId = localSession.userId;
-      userEmail = localSession.email;
-    }
-
-    // 2. Fallback to Supabase if local session not present
-    if (!userId) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      if (supabaseUrl && !supabaseUrl.includes('placeholder')) {
-        try {
-          const supabase = await createClient();
-          const { data } = await supabase.auth.getUser();
-          if (data.user) {
-            userId = data.user.id;
-            userEmail = data.user.email || null;
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-
-    if (!userId) {
+    const auth = await getAuthContext();
+    if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Fetch profile and employee
-    let profile: Profile | null = null;
-    let employee: Employee | null = null;
+    const profiles = await query<Profile>(
+      `SELECT id, full_name, phone, role, is_active, created_at, updated_at
+       FROM public.profiles
+       WHERE id = $1`,
+      [auth.userId]
+    );
+    const profile = profiles[0] || null;
 
-    try {
-      const profiles = await query<Profile>(
-        `SELECT id, full_name, phone, role, is_active, created_at, updated_at
-         FROM public.profiles
-         WHERE id = $1`,
-        [userId]
-      );
-      profile = profiles[0] || null;
-
-      const employees = await query<Employee>(
-        `SELECT id, user_id, designation, joining_date, permissions, manager_id, is_active, created_at, updated_at
-         FROM public.employees
-         WHERE user_id = $1`,
-        [userId]
-      );
-      employee = employees[0] || null;
-    } catch {
-      // Fallback to Supabase client query
-      const supabase = await createClient();
-      const pRes = await supabase.from('profiles').select('*').eq('id', userId).single();
-      profile = pRes.data || null;
-      const eRes = await supabase.from('employees').select('*').eq('user_id', userId).maybeSingle();
-      employee = eRes.data || null;
-    }
+    const employees = await query<Employee>(
+      `SELECT id, user_id, designation, joining_date, permissions, manager_id, is_active,
+              compensation_tier, fixed_salary, incentive_scope, incentive_mode,
+              incentive_threshold, incentive_block_size, incentive_percentage,
+              incentive_block_reward, include_in_payroll, created_at, updated_at
+       FROM public.employees
+       WHERE user_id = $1`,
+      [auth.userId]
+    );
+    const employee = employees[0] || null;
 
     return NextResponse.json({
       user: {
-        id: userId,
-        email: userEmail,
+        id: auth.userId,
+        email: auth.email,
       },
       profile,
       employee,
-      role: profile?.role || 'employee',
-      isAdmin: profile?.role === 'admin' || profile?.role === 'super_admin',
+      role: auth.role,
+      isAdmin: auth.isAdmin,
+      isSuperAdmin: auth.isSuperAdmin,
+      permissions: auth.permissions,
     });
   } catch (err: unknown) {
     console.error('Auth /me error:', err);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -26,8 +26,15 @@ export async function GET() {
     }
 
     const items: ExpiryAlertItem[] = [];
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
 
-    // 1. Documents expiring within 30 days or already expired
+    // 1. Documents expiring within 30 days or already expired (strictly self-scoped if not admin/team)
+    const docParams: unknown[] = [];
+    let docOwnerCond = '';
+    if (!canSeeAll) {
+      docParams.push(auth.userId, auth.employeeId);
+      docOwnerCond = `AND (d.uploaded_by = $1 OR l.assigned_to = $2 OR dl.employee_id = $2)`;
+    }
     const docSql = `
       SELECT 
         d.id,
@@ -40,8 +47,10 @@ export async function GET() {
       FROM public.documents d
       LEFT JOIN public.leads l ON d.lead_id = l.id
       LEFT JOIN public.properties p ON d.property_id = p.id
+      LEFT JOIN public.deals dl ON d.deal_id = dl.id
       WHERE d.expiry_date IS NOT NULL
         AND d.expiry_date <= (CURRENT_DATE + INTERVAL '30 days')
+        ${docOwnerCond}
       ORDER BY d.expiry_date ASC
       LIMIT 50
     `;
@@ -54,7 +63,7 @@ export async function GET() {
       days_remaining: number;
       client_name: string;
       property_title: string;
-    }>(docSql);
+    }>(docSql, docParams);
 
     for (const d of docRows) {
       const days = Number(d.days_remaining);
@@ -82,6 +91,12 @@ export async function GET() {
     }
 
     // 2. Deals / Rental Agreements with agreement_end_date
+    const dealParams: unknown[] = [];
+    let dealOwnerCond = '';
+    if (!canSeeAll) {
+      dealParams.push(auth.employeeId);
+      dealOwnerCond = `AND dl.employee_id = $1`;
+    }
     const dealSql = `
       SELECT 
         dl.id,
@@ -95,6 +110,7 @@ export async function GET() {
       LEFT JOIN public.properties p ON dl.property_id = p.id
       WHERE dl.agreement_end_date IS NOT NULL
         AND dl.agreement_end_date <= (CURRENT_DATE + INTERVAL '30 days')
+        ${dealOwnerCond}
       ORDER BY dl.agreement_end_date ASC
       LIMIT 50
     `;
@@ -106,7 +122,7 @@ export async function GET() {
       days_remaining: number;
       client_name: string;
       property_title: string;
-    }>(dealSql);
+    }>(dealSql, dealParams);
 
     for (const dl of dealRows) {
       const days = Number(dl.days_remaining);
@@ -133,6 +149,12 @@ export async function GET() {
     }
 
     // 3. Active Rentals with agreement_end_date
+    const rentalParams: unknown[] = [];
+    let rentalOwnerCond = '';
+    if (!canSeeAll) {
+      rentalParams.push(auth.employeeId);
+      rentalOwnerCond = `AND r.agent_id = $1`;
+    }
     const rentalSql = `
       SELECT 
         r.id,
@@ -146,6 +168,7 @@ export async function GET() {
       JOIN public.properties p ON r.property_id = p.id
       WHERE r.status = 'active'
         AND r.agreement_end_date <= (CURRENT_DATE + INTERVAL '30 days')
+        ${rentalOwnerCond}
       ORDER BY r.agreement_end_date ASC
       LIMIT 50
     `;
@@ -158,7 +181,7 @@ export async function GET() {
       expiry_date: string;
       days_remaining: number;
       property_title: string;
-    }>(rentalSql);
+    }>(rentalSql, rentalParams);
 
     for (const r of rentalRows) {
       const days = Number(r.days_remaining);

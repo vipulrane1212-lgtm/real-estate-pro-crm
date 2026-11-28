@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
-import { Lead } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +24,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'export_leads_csv')) {
+      return forbiddenResponse(
+        'Forbidden: Bulk CSV export requires Super Admin permission.'
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || '';
     const type = searchParams.get('type') || '';
@@ -29,7 +38,8 @@ export async function GET(request: Request) {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
-    if (!auth.isAdmin) {
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAllLeads) {
       if (!auth.employeeId) {
         return new NextResponse('', {
           headers: {

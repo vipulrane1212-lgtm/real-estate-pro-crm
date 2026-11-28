@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { ExpenseRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -11,6 +15,10 @@ export async function GET(request: Request) {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'accounts', 'view')) {
+      return forbiddenResponse('Forbidden: Office expenses access is restricted by Main Admin.');
     }
 
     const { searchParams } = new URL(request.url);
@@ -29,8 +37,9 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based visibility: Employees only see their own expenses
-    if (!auth.isAdmin) {
+    // Strictly scope expenses unless Super Admin or accounts edit permission
+    const canSeeAllExpenses = auth.isSuperAdmin || canAccessModule(auth, 'accounts', 'edit');
+    if (!canSeeAllExpenses) {
       if (!auth.employeeId) {
         return NextResponse.json({
           expenses: [],
@@ -122,10 +131,10 @@ export async function GET(request: Request) {
     // Query 30-day series for the chart (real data from expenses table, role-scoped)
     const chartParams: unknown[] = [];
     let chartEmployeeFilter = '';
-    if (!auth.isAdmin && auth.employeeId) {
+    if (!canSeeAllExpenses && auth.employeeId) {
       chartParams.push(auth.employeeId);
       chartEmployeeFilter = `AND employee_id = $${chartParams.length}`;
-    } else if (auth.isAdmin && employeeId && employeeId !== 'all') {
+    } else if (canSeeAllExpenses && employeeId && employeeId !== 'all') {
       chartParams.push(employeeId);
       chartEmployeeFilter = `AND employee_id = $${chartParams.length}`;
     }

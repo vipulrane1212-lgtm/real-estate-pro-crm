@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 
@@ -191,6 +196,16 @@ export async function GET(request: Request) {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (
+      !auth.isSuperAdmin &&
+      !canUsePrivilege(auth, 'view_live_location') &&
+      !canAccessModule(auth, 'neural_monitor', 'view')
+    ) {
+      return forbiddenResponse(
+        'Forbidden: Live GPS fleet monitoring is restricted to Super Admin and authorized monitors.'
+      );
     }
 
     const includeDemo = shouldIncludeDemo(request);

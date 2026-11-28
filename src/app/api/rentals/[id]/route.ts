@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { RentalRecord } from '@/lib/supabase/types';
 
@@ -85,6 +89,11 @@ export async function GET(
       return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
     }
 
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAll && rows[0].agent_id !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: Access restricted to your assigned rentals.');
+    }
+
     return NextResponse.json({ rental: rows[0] });
   } catch (err: unknown) {
     console.error('Error fetching rental detail:', err);
@@ -103,6 +112,20 @@ export async function PATCH(
     }
 
     const { id } = await params;
+
+    const existingRental = await query<{ agent_id: string | null }>(
+      'SELECT agent_id FROM public.rentals WHERE id = $1 LIMIT 1',
+      [id]
+    );
+    if (existingRental.length === 0) {
+      return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
+    }
+    const canManageTeamRentals =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canManageTeamRentals && existingRental[0].agent_id !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: You can only update your own rentals.');
+    }
+
     const body = await request.json();
     const { status, notes, monthly_rent, deposit_amount, agreement_end_date } = body;
 

@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth/session';
+import {
+  canAccessModule,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { ProjectSubmissionRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -8,9 +12,14 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const session = await getSession();
-    if (!session) {
+    const auth = await getAuthContext();
+    if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'projects', 'view')) {
+      return forbiddenResponse(
+        'Forbidden: Client project submissions are restricted by Main Admin.'
+      );
     }
 
     const { searchParams } = new URL(request.url);
@@ -192,13 +201,13 @@ export async function POST(request: Request) {
     const submission = inserted[0];
 
     // Audit log
-    const session = await getSession();
+    const actorAuth = await getAuthContext();
     try {
       await query(
         `INSERT INTO public.audit_logs (actor_id, action, entity_type, entity_id, new_data)
          VALUES ($1, 'create', 'project_submission', $2, $3)`,
         [
-          session?.userId || null,
+          actorAuth?.userId || null,
           submission.id,
           JSON.stringify({
             project_name: submission.project_name,

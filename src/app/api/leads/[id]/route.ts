@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
 
@@ -61,9 +66,10 @@ export async function GET(
 
     const lead = rows[0];
 
-    // Check permissions
-    if (!auth.isAdmin && lead.assigned_to !== auth.employeeId) {
-      return NextResponse.json({ error: 'Forbidden: Access to lead restricted' }, { status: 403 });
+    // Check permissions: own lead OR Special Permission 'view_all_leads' / super_admin
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAll && lead.assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: Access to lead restricted');
     }
 
     return NextResponse.json({
@@ -99,9 +105,9 @@ export async function PUT(
     }
 
     const existing = existingRows[0];
-
-    if (!auth.isAdmin && existing.assigned_to !== auth.employeeId) {
-      return NextResponse.json({ error: 'Forbidden: Cannot edit unassigned lead' }, { status: 403 });
+    const canEditAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canEditAll && existing.assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: Cannot edit unassigned lead');
     }
 
     const body = await request.json();
@@ -127,9 +133,10 @@ export async function PUT(
       return NextResponse.json({ error: 'Name and phone cannot be empty' }, { status: 400 });
     }
 
-    // Only admin can reassign leads to someone else
+    // Only Super Admin or users with 'reassign_leads' permission can reassign leads
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
     let targetAssignedTo = assigned_to;
-    if (!auth.isAdmin && assigned_to !== existing.assigned_to) {
+    if (!canReassign && assigned_to !== existing.assigned_to) {
       targetAssignedTo = existing.assigned_to;
     }
 
@@ -232,8 +239,8 @@ export async function DELETE(
 ) {
   try {
     const auth = await getAuthContext();
-    if (!auth || !auth.isAdmin) {
-      return NextResponse.json({ error: 'Forbidden: Admin access required to delete leads' }, { status: 403 });
+    if (!auth || (!auth.isSuperAdmin && !canAccessModule(auth, 'leads', 'delete'))) {
+      return forbiddenResponse('Forbidden: Super Admin or delete permission required to delete leads');
     }
 
     const { id } = await params;

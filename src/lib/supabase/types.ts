@@ -1,5 +1,9 @@
 export type UserRole = 'super_admin' | 'admin' | 'employee';
 
+export type CompensationTier = 'management' | 'field_staff' | 'custom';
+export type IncentiveScope = 'company' | 'individual';
+export type IncentiveMode = 'completed_blocks' | 'percentage_above_threshold';
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -21,27 +25,61 @@ export interface ModulePermission {
 export type CrmModule =
   | 'leads'
   | 'properties'
+  | 'rentals'
+  | 'projects'
   | 'follow_ups'
   | 'site_visits'
   | 'documents'
   | 'calls'
+  | 'whatsapp'
+  | 'brokerage'
+  | 'attendance'
   | 'accounts'
   | 'reports'
   | 'employees'
-  | 'settings';
+  | 'settings'
+  | 'neural_monitor';
+
+export type SpecialPrivilegeKey =
+  | 'view_all_leads'
+  | 'reassign_leads'
+  | 'export_leads_csv'
+  | 'export_reports_excel'
+  | 'view_team_analytics'
+  | 'view_live_location'
+  | 'approve_project_submissions'
+  | 'edit_deals_brokerage';
+
+export interface SpecialPrivileges {
+  view_all_leads?: boolean;
+  reassign_leads?: boolean;
+  export_leads_csv?: boolean;
+  export_reports_excel?: boolean;
+  view_team_analytics?: boolean;
+  view_live_location?: boolean;
+  approve_project_submissions?: boolean;
+  edit_deals_brokerage?: boolean;
+}
 
 export interface EmployeePermissions {
   leads?: ModulePermission;
   properties?: ModulePermission;
+  rentals?: ModulePermission;
+  projects?: ModulePermission;
   follow_ups?: ModulePermission;
   site_visits?: ModulePermission;
   documents?: ModulePermission;
   calls?: ModulePermission;
+  whatsapp?: ModulePermission;
+  brokerage?: ModulePermission;
+  attendance?: ModulePermission;
   accounts?: ModulePermission;
   reports?: ModulePermission;
   employees?: ModulePermission;
   settings?: ModulePermission;
-  [key: string]: ModulePermission | undefined;
+  neural_monitor?: ModulePermission;
+  special?: SpecialPrivileges;
+  [key: string]: ModulePermission | SpecialPrivileges | undefined;
 }
 
 export interface Employee {
@@ -52,10 +90,96 @@ export interface Employee {
   permissions: EmployeePermissions;
   manager_id: string | null;
   is_active: boolean;
+  compensation_tier?: CompensationTier;
+  fixed_salary?: number;
+  incentive_scope?: IncentiveScope;
+  incentive_mode?: IncentiveMode;
+  incentive_threshold?: number;
+  incentive_block_size?: number;
+  incentive_percentage?: number;
+  incentive_block_reward?: number | null;
+  is_incentive_percentage_locked?: boolean;
+  include_in_payroll?: boolean;
   created_at: string;
   updated_at: string;
   // Joined relation fields:
   profile?: Profile;
+}
+
+export interface PayrollSettings {
+  id: string;
+  business_source: 'closed_brokerage' | 'paid_brokerage';
+  closing_day: number;
+  reset_day: number;
+  management_default_fixed_salary: number;
+  management_default_threshold: number;
+  management_default_block_size: number;
+  management_default_percentage: number;
+  management_default_block_reward: number;
+  management_default_mode: IncentiveMode;
+  field_default_fixed_salary: number;
+  field_default_threshold: number;
+  field_fixed_incentive_percentage: number;
+  updated_by?: string | null;
+  updated_at: string;
+}
+
+export interface CompanyMonthlyBusiness {
+  id: string;
+  month_year: string;
+  total_deal_value: number;
+  total_company_business: number;
+  closed_deals_count: number;
+  rentals_count: number;
+  total_payroll_fixed: number;
+  total_payroll_incentive: number;
+  total_payroll_payout: number;
+  status: 'open' | 'finalized';
+  finalized_at?: string | null;
+  is_demo: boolean;
+}
+
+export interface MonthlySalaryRecord {
+  id?: string;
+  month_year: string;
+  employee_id: string;
+  employee_name?: string;
+  employee_email?: string;
+  designation?: string;
+  role?: UserRole;
+  compensation_tier: CompensationTier;
+  fixed_salary: number;
+  individual_business: number;
+  company_business: number;
+  applicable_business: number;
+  applicable_threshold: number;
+  incentive_scope: IncentiveScope;
+  incentive_mode: IncentiveMode;
+  block_size_applied: number;
+  completed_blocks: number;
+  incentive_rate_applied: number;
+  incentive_amount: number;
+  bonus_adjustment: number;
+  adjustment_note?: string | null;
+  final_total_amount: number;
+  needed_for_next_milestone?: number;
+  next_milestone_label?: string | null;
+  status: 'live' | 'finalized' | 'paid';
+  paid_at?: string | null;
+  finalized_at?: string | null;
+  formula_summary?: string;
+}
+
+export interface BusinessAdjustment {
+  id: string;
+  month_year: string;
+  employee_id: string | null;
+  employee_name?: string | null;
+  title: string;
+  amount: number;
+  adjustment_type: 'company_only' | 'employee_and_company';
+  notes?: string | null;
+  created_at: string;
 }
 
 export interface RolePermission {

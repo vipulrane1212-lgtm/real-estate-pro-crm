@@ -24,9 +24,11 @@ import {
   Network,
   Smartphone,
   Download,
+  IndianRupee,
 } from 'lucide-react';
 import { UserRole } from '@/lib/supabase/types';
 import { ANDROID_APK_DOWNLOAD_URL } from '@/lib/mobile-app';
+import { useAuth } from '@/modules/auth/auth-context';
 
 interface SidebarProps {
   userRole?: UserRole;
@@ -37,50 +39,66 @@ interface SidebarProps {
 }
 
 export function Sidebar({
-  userRole = 'employee',
   isOpen,
   onClose,
   companyName = 'Diksha Real Estate',
   logoUrl,
 }: SidebarProps) {
   const pathname = usePathname();
+  const { isSuperAdmin, canModule, canSpecial } = useAuth();
 
   const navigationItems: Array<{
     name: string;
     href: string;
     icon: React.ComponentType<{ className?: string }>;
-    adminOnly?: boolean;
+    visible: boolean;
     badge?: string;
   }> = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Leads', href: '/leads', icon: Users },
-    { name: 'Properties', href: '/properties', icon: Building2 },
-    { name: 'Rentals', href: '/rentals', icon: KeyRound },
-    { name: 'Client Projects', href: '/projects', icon: Layers },
-    { name: 'Follow-ups', href: '/follow-ups', icon: CalendarClock },
-    { name: 'Site Visits', href: '/site-visits', icon: MapPin },
-    { name: 'Calls', href: '/calls', icon: PhoneCall },
-    { name: 'WhatsApp', href: '/whatsapp', icon: MessageSquare },
-    { name: 'Brokerage & Deals', href: '/brokerage', icon: Percent },
-    { name: 'Attendance', href: '/attendance', icon: UserCheck },
-    { name: 'Documents', href: '/documents', icon: FileText },
-    { name: 'Office Expenses', href: '/accounts', icon: Receipt },
-    { name: 'Reports', href: '/reports', icon: BarChart3 },
-    { name: 'Neural Monitor', href: '/neural-monitor', icon: Network, adminOnly: true, badge: 'LIVE' },
-    { name: 'Employees', href: '/employees', icon: Building, adminOnly: true },
-    { name: 'Settings', href: '/settings', icon: Settings, adminOnly: true },
+    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, visible: true },
+    { name: 'Salary & Incentives', href: '/salary-incentives', icon: IndianRupee, visible: true, badge: 'AUTO' },
+    { name: 'Leads', href: '/leads', icon: Users, visible: isSuperAdmin || canModule('leads', 'view') },
+    { name: 'Properties', href: '/properties', icon: Building2, visible: isSuperAdmin || canModule('properties', 'view') },
+    { name: 'Rentals', href: '/rentals', icon: KeyRound, visible: isSuperAdmin || canModule('rentals', 'view') },
+    { name: 'Client Projects', href: '/projects', icon: Layers, visible: isSuperAdmin || canModule('projects', 'view') },
+    { name: 'Follow-ups', href: '/follow-ups', icon: CalendarClock, visible: isSuperAdmin || canModule('follow_ups', 'view') },
+    { name: 'Site Visits', href: '/site-visits', icon: MapPin, visible: isSuperAdmin || canModule('site_visits', 'view') },
+    { name: 'Calls', href: '/calls', icon: PhoneCall, visible: isSuperAdmin || canModule('calls', 'view') },
+    { name: 'WhatsApp', href: '/whatsapp', icon: MessageSquare, visible: isSuperAdmin || canModule('whatsapp', 'view') },
+    { name: 'Brokerage & Deals', href: '/brokerage', icon: Percent, visible: isSuperAdmin || canModule('brokerage', 'view') },
+    { name: 'Attendance', href: '/attendance', icon: UserCheck, visible: isSuperAdmin || canModule('attendance', 'view') },
+    { name: 'Documents', href: '/documents', icon: FileText, visible: isSuperAdmin || canModule('documents', 'view') },
+    { name: 'Office Expenses', href: '/accounts', icon: Receipt, visible: isSuperAdmin || canModule('accounts', 'view') },
+    {
+      name: 'Reports',
+      href: '/reports',
+      icon: BarChart3,
+      visible: isSuperAdmin || canModule('reports', 'view') || canSpecial('view_team_analytics'),
+    },
+    {
+      name: 'Neural Monitor',
+      href: '/neural-monitor',
+      icon: Network,
+      visible: isSuperAdmin || canModule('neural_monitor', 'view') || canSpecial('view_live_location'),
+      badge: 'LIVE',
+    },
+    {
+      name: 'Employees',
+      href: '/employees',
+      icon: Building,
+      visible: isSuperAdmin || canModule('employees', 'view'),
+    },
+    {
+      name: 'Settings',
+      href: '/settings',
+      icon: Settings,
+      visible: isSuperAdmin || canModule('settings', 'view'),
+    },
   ];
 
-  const filteredNav = navigationItems.filter(item => {
-    if (item.adminOnly && userRole === 'employee') {
-      return false;
-    }
-    return true;
-  });
+  const filteredNav = navigationItems.filter((item) => item.visible);
 
   return (
     <>
-      {/* Mobile Backdrop */}
       {isOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs lg:hidden"
@@ -88,13 +106,11 @@ export function Sidebar({
         />
       )}
 
-      {/* Sidebar Container */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex h-[100dvh] lg:h-auto w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Brand Header */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-6 bg-[#0f172a]">
           <Link href="/dashboard" className="flex items-center gap-3">
             {logoUrl ? (
@@ -127,13 +143,12 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Navigation Links */}
         <div className="flex-1 overflow-y-auto px-4 py-4">
           <div className="px-2 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
             Main Menu
           </div>
           <nav className="space-y-1">
-            {filteredNav.map(item => {
+            {filteredNav.map((item) => {
               const isActive = pathname === item.href;
               const Icon = item.icon;
 
@@ -175,7 +190,6 @@ export function Sidebar({
           </nav>
         </div>
 
-        {/* Android App 1-Click Download Footer */}
         <div className="border-t border-slate-200 p-4 bg-slate-50">
           <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-900">

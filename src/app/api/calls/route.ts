@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { CallRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -27,8 +27,9 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based filtering: Employee sees only their assigned leads or calls
-    if (!auth.isAdmin) {
+    // Role & Special Permission isolation: Employee sees only their assigned leads or calls
+    const canSeeAllCalls = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAllCalls) {
       if (!auth.employeeId) {
         return NextResponse.json({ calls: [] });
       }

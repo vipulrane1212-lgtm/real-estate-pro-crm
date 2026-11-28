@@ -15,10 +15,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Only admins can edit an expense
-    if (!auth.isAdmin) {
+    if (!auth.isSuperAdmin) {
       return NextResponse.json(
-        { error: 'Forbidden: Only administrators can edit office expenses' },
+        { error: 'Forbidden: Only Super Admin (Main Owner) can edit office expenses' },
         { status: 403 }
       );
     }
@@ -112,10 +111,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Only admins can delete an expense
-    if (!auth.isAdmin) {
+    if (!auth.isSuperAdmin) {
       return NextResponse.json(
-        { error: 'Forbidden: Only administrators can delete office expenses' },
+        { error: 'Forbidden: Only Super Admin (Main Owner) can delete office expenses' },
         { status: 403 }
       );
     }

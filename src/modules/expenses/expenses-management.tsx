@@ -20,8 +20,10 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ExpenseModal } from './expense-modal';
 import { Expenses30DayChart, DailySpendPoint } from '@/components/charts/expenses-30day-chart';
+import { useAuth } from '@/modules/auth/auth-context';
 
 export function ExpensesManagement() {
+  const { isSuperAdmin } = useAuth();
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [totals, setTotals] = useState<{
     thisMonthTotal: number;
@@ -34,7 +36,7 @@ export function ExpensesManagement() {
   });
   const [last30Days, setLast30Days] = useState<DailySpendPoint[]>([]);
 
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = isSuperAdmin;
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -55,12 +57,6 @@ export function ExpensesManagement() {
   const fetchExpenses = async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
     try {
-      // Check auth role
-      const meRes = await fetch('/api/auth/me');
-      if (meRes.ok) {
-        const meData = await meRes.json();
-        setIsAdmin(['super_admin', 'admin'].includes(meData.user?.role));
-      }
 
       const params = new URLSearchParams();
       if (fromDate && toDate) {
