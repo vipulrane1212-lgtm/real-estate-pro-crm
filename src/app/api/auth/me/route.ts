@@ -20,16 +20,28 @@ export async function GET() {
     );
     const profile = profiles[0] || null;
 
-    const employees = await query<Employee>(
-      `SELECT id, user_id, designation, joining_date, permissions, manager_id, is_active,
-              compensation_tier, fixed_salary, incentive_scope, incentive_mode,
-              incentive_threshold, incentive_block_size, incentive_percentage,
-              incentive_block_reward, include_in_payroll, created_at, updated_at
-       FROM public.employees
-       WHERE user_id = $1`,
-      [auth.userId]
-    );
-    const employee = employees[0] || null;
+    let employee: Employee | null = null;
+    try {
+      const employees = await query<Employee>(
+        `SELECT id, user_id, designation, joining_date, permissions, manager_id, is_active,
+                compensation_tier, fixed_salary, incentive_scope, incentive_mode,
+                incentive_threshold, incentive_block_size, incentive_percentage,
+                incentive_block_reward, include_in_payroll, created_at, updated_at
+         FROM public.employees
+         WHERE user_id = $1`,
+        [auth.userId]
+      );
+      employee = employees[0] || null;
+    } catch {
+      const fallbackEmployees = await query<Employee>(
+        `SELECT id, user_id, designation, joining_date, permissions, manager_id, is_active,
+                created_at, updated_at
+         FROM public.employees
+         WHERE user_id = $1`,
+        [auth.userId]
+      );
+      employee = fallbackEmployees[0] || null;
+    }
 
     return NextResponse.json({
       user: {
