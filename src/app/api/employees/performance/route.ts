@@ -129,6 +129,7 @@ export async function GET() {
       FROM public.employees e
       JOIN public.profiles p ON e.user_id = p.id
       JOIN auth.users u ON e.user_id = u.id
+      WHERE p.role != 'super_admin'
       ORDER BY e.is_active DESC, p.full_name ASC
     `;
 

@@ -20,7 +20,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const auth = await getAuthContext();
     if (!auth) {
@@ -32,6 +32,10 @@ export async function GET() {
         'Forbidden: Employee directory is restricted by Main Admin.'
       );
     }
+
+    const { searchParams } = new URL(request.url);
+    const includeSuperAdmin = searchParams.get('includeSuperAdmin') === 'true';
+    const whereClause = includeSuperAdmin ? '' : "WHERE p.role != 'super_admin'";
 
     const rows = await query<
       Employee & {
@@ -72,7 +76,8 @@ export async function GET() {
       FROM public.employees e
       LEFT JOIN public.profiles p ON e.user_id = p.id
       LEFT JOIN auth.users u ON e.user_id = u.id
-      ORDER BY p.role DESC, e.created_at DESC
+      ${whereClause}
+      ORDER BY CASE WHEN p.role = 'admin' THEN 0 ELSE 1 END, e.created_at DESC
     `);
 
     const employees: Employee[] = rows.map((r) => {

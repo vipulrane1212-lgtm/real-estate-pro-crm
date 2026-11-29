@@ -47,7 +47,8 @@ export async function GET() {
        FROM public.employees e
        JOIN public.profiles p ON e.user_id = p.id
        JOIN auth.users u ON e.user_id = u.id
-       ORDER BY p.role DESC, p.full_name ASC`
+       WHERE p.role != 'super_admin'
+       ORDER BY CASE WHEN e.compensation_tier = 'management' THEN 0 ELSE 1 END, p.full_name ASC`
     );
 
     return NextResponse.json({
