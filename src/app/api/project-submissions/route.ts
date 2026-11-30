@@ -36,8 +36,12 @@ export async function GET(request: Request) {
     }
 
     if (status && status !== 'all') {
-      params.push(status);
-      conditions.push(`ps.status = $${params.length}`);
+      if (status === 'pending') {
+        conditions.push(`ps.status IN ('pending', 'under_review', 'site_visit_scheduled')`);
+      } else {
+        params.push(status);
+        conditions.push(`ps.status = $${params.length}`);
+      }
     }
 
     if (search && search.trim()) {
@@ -93,7 +97,7 @@ export async function GET(request: Request) {
     }>(`
       SELECT 
         COUNT(*)::text as total,
-        COUNT(*) FILTER (WHERE status = 'pending')::text as pending,
+        COUNT(*) FILTER (WHERE status IN ('pending', 'under_review', 'site_visit_scheduled'))::text as pending,
         COUNT(*) FILTER (WHERE status = 'approved')::text as approved,
         COUNT(*) FILTER (WHERE status = 'rejected')::text as rejected
       FROM public.project_submissions

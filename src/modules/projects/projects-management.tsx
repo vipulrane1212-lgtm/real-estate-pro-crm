@@ -255,7 +255,10 @@ export function ProjectsManagement() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {submissions.map((sub) => {
-            const isPending = sub.status === 'pending';
+            const isPending =
+              sub.status === 'pending' ||
+              sub.status === 'under_review' ||
+              sub.status === 'site_visit_scheduled';
             const isApproved = sub.status === 'approved';
             const isRejected = sub.status === 'rejected';
 

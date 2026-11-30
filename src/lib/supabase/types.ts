@@ -737,7 +737,12 @@ export interface RentPaymentRecord {
   updated_at: string;
 }
 
-export type ProjectSubmissionStatus = 'pending' | 'approved' | 'rejected';
+export type ProjectSubmissionStatus =
+  | 'pending'
+  | 'under_review'
+  | 'site_visit_scheduled'
+  | 'approved'
+  | 'rejected';
 
 export interface ProjectSubmissionRecord {
   id: string;

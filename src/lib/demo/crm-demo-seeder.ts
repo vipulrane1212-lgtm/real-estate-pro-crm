@@ -509,10 +509,10 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
   // 11. Seed Client Projects (4 developer submissions)
   await query(`DELETE FROM public.project_submissions WHERE is_demo = true`);
   const demoProjects = [
-    { name: 'Avadh Greens Smart Township', type: 'Township Plots', loc: 'Kisan Path, Lucknow', min: 4500000, max: 12000000, client: 'Avadh Infratech Developers', phone: '+91 98390 66101', status: 'under_review' },
+    { name: 'Avadh Greens Smart Township', type: 'Township Plots', loc: 'Kisan Path, Lucknow', min: 4500000, max: 12000000, client: 'Avadh Infratech Developers', phone: '+91 98390 66101', status: 'pending' },
     { name: 'Gomti Commercial Galleria', type: 'Commercial Complex', loc: 'Gomti Nagar Extension', min: 8000000, max: 25000000, client: 'Galleria Retail Corp', phone: '+91 98390 66102', status: 'approved' },
-    { name: 'Eldeco Riverside Enclave', type: 'Luxury Apartments', loc: 'Amar Shaheed Path', min: 6000000, max: 11000000, client: 'Riverfront Realty LLP', phone: '+91 98390 66103', status: 'site_visit_scheduled' },
-    { name: 'Royal Palm Residency Plots', type: 'Residential Gated Community', loc: 'Sultanpur Road, Lucknow', min: 3500000, max: 7000000, client: 'Royal Heritage Builders', phone: '+91 98390 66104', status: 'under_review' },
+    { name: 'Eldeco Riverside Enclave', type: 'Luxury Apartments', loc: 'Amar Shaheed Path', min: 6000000, max: 11000000, client: 'Riverfront Realty LLP', phone: '+91 98390 66103', status: 'pending' },
+    { name: 'Royal Palm Residency Plots', type: 'Residential Gated Community', loc: 'Sultanpur Road, Lucknow', min: 3500000, max: 7000000, client: 'Royal Heritage Builders', phone: '+91 98390 66104', status: 'pending' },
   ];
 
   let projCount = 0;
