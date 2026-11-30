@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SiteVisitModal } from './site-visit-modal';
 import { CompleteVisitModal } from './complete-visit-modal';
+import { useAuth } from '@/modules/auth/auth-context';
 
 const STATUS_CONFIG: Record<SiteVisitStatus, { label: string; color: string }> = {
   scheduled: { label: 'Scheduled', color: 'bg-blue-50 text-blue-800 border-blue-200' },
@@ -31,6 +32,9 @@ const STATUS_CONFIG: Record<SiteVisitStatus, { label: string; color: string }> =
 };
 
 export function SiteVisitsManagement() {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+
   const [visits, setVisits] = useState<SiteVisit[]>([]);
   const [leads, setLeads] = useState<Array<{ id: string; full_name: string; phone: string }>>([]);
   const [properties, setProperties] = useState<Array<{ id: string; title: string; location?: string; bhk?: string }>>([]);
@@ -71,7 +75,7 @@ export function SiteVisitsManagement() {
       const [leadsRes, propsRes, empsRes] = await Promise.all([
         fetch('/api/leads'),
         fetch('/api/properties'),
-        fetch('/api/employees'),
+        canViewEmployees ? fetch('/api/employees') : Promise.resolve(null),
       ]);
 
       if (leadsRes.ok) {
@@ -82,7 +86,7 @@ export function SiteVisitsManagement() {
         const pd = await propsRes.json();
         setProperties(pd.properties || []);
       }
-      if (empsRes.ok) {
+      if (empsRes && empsRes.ok) {
         const ed = await empsRes.json();
         setEmployees(ed.employees || []);
       }

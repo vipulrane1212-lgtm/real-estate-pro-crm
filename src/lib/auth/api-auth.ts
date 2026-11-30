@@ -131,6 +131,6 @@ export function canUsePrivilege(
   return hasSpecialAccess(auth.role, auth.permissions, privilege);
 }
 
-export function forbiddenResponse(message = 'Forbidden: Access restricted by Main Admin') {
+export function forbiddenResponse(message = 'Forbidden: Access restricted by Owner') {
   return NextResponse.json({ error: message }, { status: 403 });
 }

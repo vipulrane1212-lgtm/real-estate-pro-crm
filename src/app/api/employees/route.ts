@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
     if (!auth.isSuperAdmin && !canAccessModule(auth, 'employees', 'view')) {
       return forbiddenResponse(
-        'Forbidden: Employee directory is restricted by Main Admin.'
+        'Forbidden: Employee directory is restricted by Owner.'
       );
     }
 
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
 
     if (!auth.isSuperAdmin) {
       return forbiddenResponse(
-        'Forbidden: Only Main Admin (Super Admin) can create staff accounts and set salaries.'
+        'Forbidden: Only Owner (Super Admin) can create staff accounts and set salaries.'
       );
     }
 

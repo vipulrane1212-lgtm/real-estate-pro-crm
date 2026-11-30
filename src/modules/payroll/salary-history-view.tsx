@@ -347,7 +347,7 @@ export function SalaryHistoryView() {
               <Link href="/settings?tab=payroll">
                 <Button variant="primary" size="sm">
                   <Settings className="h-3.5 w-3.5" />
-                  Main Admin Rules
+                  Owner Rules
                 </Button>
               </Link>
             </>

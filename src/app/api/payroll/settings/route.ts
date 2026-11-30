@@ -76,7 +76,7 @@ export async function PUT(request: Request) {
     }
     if (!auth.isSuperAdmin) {
       return forbiddenResponse(
-        'Forbidden: Only Main Admin (Super Admin) can modify Salary & Incentive settings.'
+        'Forbidden: Only Owner (Super Admin) can modify Salary & Incentive settings.'
       );
     }
 

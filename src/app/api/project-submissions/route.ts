@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     }
     if (!auth.isSuperAdmin && !canAccessModule(auth, 'projects', 'view')) {
       return forbiddenResponse(
-        'Forbidden: Client project submissions are restricted by Main Admin.'
+        'Forbidden: Client project submissions are restricted by Owner.'
       );
     }
 

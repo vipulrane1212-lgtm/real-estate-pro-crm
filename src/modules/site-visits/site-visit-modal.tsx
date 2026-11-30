@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Calendar, Clock, MapPin, Building2, User, AlertCircle } from 'lucide-react';
+import { useAuth } from '@/modules/auth/auth-context';
 
 interface SiteVisitModalProps {
   isOpen: boolean;
@@ -26,6 +27,9 @@ export function SiteVisitModal({
   properties = [],
   employees = [],
 }: SiteVisitModalProps) {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+
   const [leadId, setLeadId] = useState(initialLeadId || '');
   const [propertyId, setPropertyId] = useState(initialPropertyId || '');
   const [assignedTo, setAssignedTo] = useState('');
@@ -67,16 +71,16 @@ export function SiteVisitModal({
           .catch((e) => console.error(e));
       }
 
-      if (availableEmployees.length === 0) {
+      if (canViewEmployees && availableEmployees.length === 0) {
         fetch('/api/employees')
-          .then((res) => res.json())
+          .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
-            if (data.employees) setAvailableEmployees(data.employees);
+            if (data?.employees) setAvailableEmployees(data.employees);
           })
           .catch((e) => console.error(e));
       }
     }
-  }, [isOpen, initialLeadId, initialPropertyId]);
+  }, [isOpen, initialLeadId, initialPropertyId, canViewEmployees, availableEmployees.length, availableProperties.length]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

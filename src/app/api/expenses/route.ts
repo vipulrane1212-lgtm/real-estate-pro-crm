@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     }
 
     if (!auth.isSuperAdmin && !canAccessModule(auth, 'accounts', 'view')) {
-      return forbiddenResponse('Forbidden: Office expenses access is restricted by Main Admin.');
+      return forbiddenResponse('Forbidden: Office expenses access is restricted by Owner.');
     }
 
     const { searchParams } = new URL(request.url);

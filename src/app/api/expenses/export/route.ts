@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     if (!auth.isSuperAdmin && !canAccessModule(auth, 'accounts', 'view')) {
-      return forbiddenResponse('Forbidden: Expenses export restricted by Main Admin.');
+      return forbiddenResponse('Forbidden: Expenses export restricted by Owner.');
     }
 
     const { searchParams } = new URL(request.url);

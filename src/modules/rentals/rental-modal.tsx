@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Property, Employee, RentalStatus } from '@/lib/supabase/types';
+import { useAuth } from '@/modules/auth/auth-context';
 
 interface RentalModalProps {
   isOpen: boolean;
@@ -12,6 +13,9 @@ interface RentalModalProps {
 }
 
 export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+
   const [properties, setProperties] = useState<Property[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
@@ -41,6 +45,29 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const resetForm = () => {
+    setSelectedPropertyId('');
+    setTenantName('');
+    setTenantPhone('');
+    setTenantEmail('');
+    setTenantId('');
+    setOwnerName('');
+    setOwnerPhone('');
+    setOffCrmBrokerName('');
+    setOffCrmBrokerPhone('');
+    setAgentId('');
+    setMonthlyRent('');
+    setDepositAmount('');
+    setRentDueDay('5');
+    setBrokerageType('months');
+    setBrokerageMonths('1');
+    setBrokeragePct('2.0');
+    setBookingAmount('');
+    setStatus('active');
+    setNotes('');
+    setErrorMessage('');
+  };
+
   // Auto-calculate 11-month end date on start date change
   const handleStartDateChange = (val: string) => {
     setStartDate(val);
@@ -55,6 +82,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
 
   useEffect(() => {
     if (isOpen) {
+      resetForm();
       // Default dates
       const today = new Date().toISOString().split('T')[0];
       handleStartDateChange(today);
@@ -69,17 +97,19 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
         })
         .catch(console.error);
 
-      // Load employees
-      fetch('/api/employees')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.employees) {
-            setEmployees(data.employees);
-          }
-        })
-        .catch(console.error);
+      // Load employees (if permitted)
+      if (canViewEmployees) {
+        fetch('/api/employees')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (data?.employees) {
+              setEmployees(data.employees);
+            }
+          })
+          .catch(console.error);
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, canViewEmployees]);
 
   // When property is selected, auto-fill owner & suggested rent
   const handlePropertyChange = (propId: string) => {
@@ -144,8 +174,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
         throw new Error(data.error || 'Failed to create rental agreement');
       }
 
-      setOffCrmBrokerName('');
-      setOffCrmBrokerPhone('');
+      resetForm();
       onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -155,10 +184,15 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
     }
   };
 
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title="New Rental Agreement"
       description="Create a formal tenancy contract, link inventory property, and schedule monthly collection."
       maxWidth="2xl"
@@ -557,7 +591,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={onClose}
+            onClick={handleClose}
           >
             Cancel
           </Button>

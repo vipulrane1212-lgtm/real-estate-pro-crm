@@ -61,7 +61,7 @@ export function SalaryIncentiveSettings() {
         setEmployees(json.employees || []);
       } else {
         const err = await res.json();
-        setErrorMsg(err.error || 'Access restricted to Main Admin');
+        setErrorMsg(err.error || 'Access restricted to Owner');
       }
     } catch {
       setErrorMsg('Failed to load payroll controls');

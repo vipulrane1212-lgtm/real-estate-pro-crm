@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/modules/auth/auth-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { CreateFollowUpModal } from './create-follow-up-modal';
 
@@ -41,6 +42,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function FollowUpManagement() {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [leads, setLeads] = useState<Array<{ id: string; full_name: string; phone: string }>>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; profile?: { full_name: string } }>>([]);
@@ -82,13 +86,13 @@ export function FollowUpManagement() {
     try {
       const [leadsRes, empRes] = await Promise.all([
         fetch('/api/leads'),
-        fetch('/api/employees'),
+        canViewEmployees ? fetch('/api/employees') : Promise.resolve(null),
       ]);
       if (leadsRes.ok) {
         const data = await leadsRes.json();
         setLeads(data.leads || []);
       }
-      if (empRes.ok) {
+      if (empRes && empRes.ok) {
         const data = await empRes.json();
         setEmployees(data.employees || []);
       }

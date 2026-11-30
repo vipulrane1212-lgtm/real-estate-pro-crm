@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       !canAccessModule(auth, 'reports', 'view')
     ) {
       return forbiddenResponse(
-        'Forbidden: Company analytics and team leaderboards are restricted by Main Admin.'
+        'Forbidden: Company analytics and team leaderboards are restricted by Owner.'
       );
     }
 

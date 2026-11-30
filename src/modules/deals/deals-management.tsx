@@ -24,6 +24,7 @@ import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DealModal } from './deal-modal';
 import { DocumentUploadModal } from '@/modules/documents/document-upload-modal';
+import { useAuth } from '@/modules/auth/auth-context';
 
 function formatCurrencyINR(amount: number): string {
   if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(2)} Cr`;
@@ -32,13 +33,15 @@ function formatCurrencyINR(amount: number): string {
 }
 
 export function DealsManagement() {
+  const { isSuperAdmin, canSpecial, canModule } = useAuth();
+  const isAdmin = isSuperAdmin || Boolean(canSpecial('edit_deals_brokerage'));
+
   const [deals, setDeals] = useState<Deal[]>([]);
   const [brokerage, setBrokerage] = useState<BrokerageRecord[]>([]);
   const [totals, setTotals] = useState({ allTime: 0, thisMonth: 0, paid: 0, pending: 0 });
   const [leads, setLeads] = useState<Array<{ id: string; full_name: string; phone: string }>>([]);
   const [properties, setProperties] = useState<Array<{ id: string; title: string; price?: number }>>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; designation: string; profile?: { full_name: string } }>>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -55,13 +58,13 @@ export function DealsManagement() {
 
   const fetchData = async () => {
     try {
-      const [dealsRes, brokRes, authRes, leadsRes, propsRes, empsRes] = await Promise.all([
+      const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+      const [dealsRes, brokRes, leadsRes, propsRes, empsRes] = await Promise.all([
         fetch('/api/deals'),
         fetch('/api/brokerage'),
-        fetch('/api/auth/me'),
         fetch('/api/leads'),
         fetch('/api/properties'),
-        fetch('/api/employees'),
+        canViewEmployees ? fetch('/api/employees') : Promise.resolve(null),
       ]);
 
       if (dealsRes.ok) {
@@ -73,10 +76,6 @@ export function DealsManagement() {
         setBrokerage(bd.brokerage || []);
         if (bd.totals) setTotals(bd.totals);
       }
-      if (authRes.ok) {
-        const ad = await authRes.json();
-        setIsAdmin(Boolean(ad.isSuperAdmin || ad.permissions?.special?.edit_deals_brokerage));
-      }
       if (leadsRes.ok) {
         const ld = await leadsRes.json();
         setLeads(ld.leads || []);
@@ -85,7 +84,7 @@ export function DealsManagement() {
         const pd = await propsRes.json();
         setProperties(pd.properties || []);
       }
-      if (empsRes.ok) {
+      if (empsRes && empsRes.ok) {
         const ed = await empsRes.json();
         setEmployees(ed.employees || []);
       }
@@ -184,7 +183,7 @@ export function DealsManagement() {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Closed sales transactions, agency commissions, and agent brokerage disbursements
+            Closed sales transactions, client brokerage receivables, and collection tracking
           </p>
         </div>
 
@@ -234,18 +233,18 @@ export function DealsManagement() {
 
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-emerald-900 uppercase">
-            <span>Disbursed / Paid</span>
+            <span>Collected / Received</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
           <p className="mt-2 text-2xl font-extrabold text-emerald-900">
             {formatCurrencyINR(totals.paid)}
           </p>
-          <span className="text-[11px] text-emerald-700">Paid out to agents</span>
+          <span className="text-[11px] text-emerald-700">Brokerage received from clients</span>
         </div>
 
         <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-medium text-blue-900 uppercase">
-            <span>Pending Payout</span>
+            <span>Pending Collection</span>
             <Clock className="h-4 w-4 text-blue-600" />
           </div>
           <p className="mt-2 text-2xl font-extrabold text-blue-900">
@@ -514,7 +513,7 @@ export function DealsManagement() {
                         <span className="font-bold text-slate-900">{formatCurrencyINR(b.total_brokerage)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Paid</span>
+                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Received</span>
                         <span className="font-bold text-emerald-700">{formatCurrencyINR(b.paid_brokerage)}</span>
                       </div>
                       <div>
@@ -525,7 +524,7 @@ export function DealsManagement() {
 
                     <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
                       <span className="text-[11px] text-slate-500">
-                        Last Paid: {b.payment_date ? new Date(b.payment_date).toLocaleDateString('en-IN') : '—'}
+                        Last Received: {b.payment_date ? new Date(b.payment_date).toLocaleDateString('en-IN') : '—'}
                       </span>
                       {isAdmin && b.payment_status !== 'fully_paid' && (
                         <Button
@@ -536,7 +535,7 @@ export function DealsManagement() {
                           }}
                           className="text-xs bg-slate-900 text-white hover:bg-slate-800"
                         >
-                          <CreditCard className="h-3.5 w-3.5 mr-1" /> Record Payment
+                          <CreditCard className="h-3.5 w-3.5 mr-1" /> Record Receipt
                         </Button>
                       )}
                     </div>
@@ -549,13 +548,13 @@ export function DealsManagement() {
                   <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <tr>
-                      <th className="py-3 pl-4 pr-2">Deal Reference</th>
-                      <th className="px-3 py-3">Agent</th>
-                      <th className="px-3 py-3">Total Commission</th>
-                      <th className="px-3 py-3">Paid Amount</th>
-                      <th className="px-3 py-3">Pending Balance</th>
+                      <th className="py-3 pl-4 pr-2">Transaction Reference</th>
+                      <th className="px-3 py-3">Closing Agent</th>
+                      <th className="px-3 py-3">Total Brokerage</th>
+                      <th className="px-3 py-3">Received</th>
+                      <th className="px-3 py-3">Pending</th>
                       <th className="px-3 py-3">Status</th>
-                      <th className="px-3 py-3">Last Payment</th>
+                      <th className="px-3 py-3">Last Received</th>
                       <th className="py-3 pl-2 pr-4 text-right">Action</th>
                     </tr>
                   </thead>
@@ -631,7 +630,7 @@ export function DealsManagement() {
                               }}
                               className="h-7 text-xs bg-slate-900 text-white hover:bg-slate-800"
                             >
-                              <CreditCard className="h-3 w-3 mr-1" /> Record Payment
+                              <CreditCard className="h-3 w-3 mr-1" /> Record Receipt
                             </Button>
                           )}
                         </td>
@@ -663,8 +662,8 @@ export function DealsManagement() {
         <Modal
           isOpen={Boolean(payingRecord)}
           onClose={() => setPayingRecord(null)}
-          title="Disburse / Record Brokerage Payment"
-          description={`Update commission paid to ${payingRecord.agent?.profile?.full_name || 'Agent'}.`}
+          title="Record Client Brokerage Receipt"
+          description={`Record brokerage amount received from client (Closing Agent: ${payingRecord.agent?.profile?.full_name || 'Owner (Direct)'}).`}
           maxWidth="sm"
         >
           <form onSubmit={handleRecordPayment} className="space-y-4">
@@ -677,7 +676,7 @@ export function DealsManagement() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Amount Paid To Date (INR)
+                Amount Received To Date (INR)
               </label>
               <div className="relative">
                 <IndianRupee className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
@@ -698,7 +697,7 @@ export function DealsManagement() {
                 Cancel
               </Button>
               <Button type="submit" size="sm" isLoading={isSavingPayment} className="bg-emerald-600 text-white hover:bg-emerald-700">
-                Save Payment
+                Save Receipt
               </Button>
             </div>
           </form>

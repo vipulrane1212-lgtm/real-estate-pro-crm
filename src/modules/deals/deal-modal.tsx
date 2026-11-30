@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { IndianRupee, Building2, User, Percent, Calendar, AlertCircle } from 'lucide-react';
+import { useAuth } from '@/modules/auth/auth-context';
 
 interface DealModalProps {
   isOpen: boolean;
@@ -32,6 +33,9 @@ export function DealModal({
   properties = [],
   employees = [],
 }: DealModalProps) {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+
   const [leadId, setLeadId] = useState(initialLeadId || '');
   const [propertyId, setPropertyId] = useState(initialPropertyId || '');
   const [employeeId, setEmployeeId] = useState('');
@@ -83,16 +87,16 @@ export function DealModal({
           .catch((e) => console.error(e));
       }
 
-      if (availableEmployees.length === 0) {
+      if (canViewEmployees && availableEmployees.length === 0) {
         fetch('/api/employees')
-          .then((res) => res.json())
+          .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
-            if (data.employees) setAvailableEmployees(data.employees);
+            if (data?.employees) setAvailableEmployees(data.employees);
           })
           .catch((e) => console.error(e));
       }
     }
-  }, [isOpen, initialLeadId, initialPropertyId, properties]);
+  }, [isOpen, initialLeadId, initialPropertyId, properties, canViewEmployees, availableEmployees.length, availableProperties.length]);
 
   const handlePropertyChange = (pId: string) => {
     setPropertyId(pId);

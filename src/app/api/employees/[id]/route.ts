@@ -25,7 +25,7 @@ export async function PATCH(
 
     if (!auth.isSuperAdmin) {
       return forbiddenResponse(
-        'Forbidden: Only Main Admin (Super Admin) can alter employee roles, permissions, status, or salaries.'
+        'Forbidden: Only Owner (Super Admin) can alter employee roles, permissions, status, or salaries.'
       );
     }
 
