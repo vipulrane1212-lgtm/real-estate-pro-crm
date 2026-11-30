@@ -54,6 +54,70 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+// Client-side lightweight image optimizer for fast mobile uploads
+async function compressImageFile(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  if (file.size < 350 * 1024) return file; // Already lightweight
+
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (e) => {
+        const img = new Image();
+        img.src = e.target?.result as string;
+        img.onload = () => {
+          const maxWidth = 1280;
+          const maxHeight = 1280;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+          } else {
+            if (height > maxHeight) {
+              width = Math.round((width * maxHeight) / height);
+              height = maxHeight;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(file);
+                return;
+              }
+              const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, '.jpg'), {
+                type: 'image/jpeg',
+                lastModified: Date.now(),
+              });
+              resolve(compressedFile);
+            },
+            'image/jpeg',
+            0.8
+          );
+        };
+        img.onerror = () => resolve(file);
+      };
+      reader.onerror = () => resolve(file);
+    } catch {
+      resolve(file);
+    }
+  });
+}
+
 export default function SubmitProjectPage() {
   const [developerName, setDeveloperName] = useState('');
   const [contactPerson, setContactPerson] = useState('');
@@ -121,9 +185,12 @@ export default function SubmitProjectPage() {
 
       setMediaList((prev) => [...prev, newMedia]);
 
+      // Compress image if needed for fast reliable transmission
+      const fileToUpload = await compressImageFile(file);
+
       // Upload to server endpoint
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', fileToUpload);
 
       try {
         const res = await fetch('/api/project-submissions/upload', {

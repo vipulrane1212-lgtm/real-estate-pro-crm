@@ -82,13 +82,19 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Local filesystem storage fallback
+    // 2. Local filesystem storage fallback with resilient Data URL fallback for read-only serverless
     if (!uploadedViaSupabase) {
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'project-submissions');
-      await fs.mkdir(uploadDir, { recursive: true });
-      const localFilePath = path.join(uploadDir, safeFileName);
-      await fs.writeFile(localFilePath, buffer);
-      publicUrl = `/uploads/project-submissions/${safeFileName}`;
+      try {
+        const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'project-submissions');
+        await fs.mkdir(uploadDir, { recursive: true });
+        const localFilePath = path.join(uploadDir, safeFileName);
+        await fs.writeFile(localFilePath, buffer);
+        publicUrl = `/uploads/project-submissions/${safeFileName}`;
+      } catch (fsErr) {
+        console.warn('Local filesystem write failed (read-only serverless environment), falling back to Data URL:', fsErr);
+        // Resilient fallback for serverless environments (Vercel)
+        publicUrl = `data:${file.type};base64,${buffer.toString('base64')}`;
+      }
     }
 
     return NextResponse.json({
