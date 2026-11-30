@@ -33,6 +33,8 @@ export async function GET(
         r.tenant_id,
         r.owner_name,
         r.owner_phone,
+        r.off_crm_broker_name,
+        r.off_crm_broker_phone,
         r.agent_id,
         r.monthly_rent,
         r.deposit_amount,

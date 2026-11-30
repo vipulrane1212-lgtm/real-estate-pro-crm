@@ -23,6 +23,8 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
   const [tenantId, setTenantId] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
+  const [offCrmBrokerName, setOffCrmBrokerName] = useState('');
+  const [offCrmBrokerPhone, setOffCrmBrokerPhone] = useState('');
   const [agentId, setAgentId] = useState('');
   const [monthlyRent, setMonthlyRent] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -120,6 +122,8 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
           tenant_id: tenantId || null,
           owner_name: ownerName || null,
           owner_phone: ownerPhone || null,
+          off_crm_broker_name: offCrmBrokerName.trim() || null,
+          off_crm_broker_phone: offCrmBrokerPhone.trim() || null,
           agent_id: agentId || null,
           monthly_rent: Number(monthlyRent),
           deposit_amount: Number(depositAmount) || 0,
@@ -140,6 +144,8 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
         throw new Error(data.error || 'Failed to create rental agreement');
       }
 
+      setOffCrmBrokerName('');
+      setOffCrmBrokerPhone('');
       onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -269,6 +275,41 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
                 type="tel"
                 value={ownerPhone}
                 onChange={(e) => setOwnerPhone(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                placeholder="+91 98765 00000"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Off-CRM Broker Details */}
+        <div className="border-t border-slate-100 pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <h4 className="text-xs font-semibold text-slate-900">Off-CRM Broker Details</h4>
+            <span className="text-[11px] text-slate-400">Optional</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Off-CRM Agent Name
+              </label>
+              <input
+                type="text"
+                value={offCrmBrokerName}
+                onChange={(e) => setOffCrmBrokerName(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                placeholder="e.g. Suresh Verma"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Off-CRM Agent Phone
+              </label>
+              <input
+                type="tel"
+                value={offCrmBrokerPhone}
+                onChange={(e) => setOffCrmBrokerPhone(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
                 placeholder="+91 98765 00000"
               />

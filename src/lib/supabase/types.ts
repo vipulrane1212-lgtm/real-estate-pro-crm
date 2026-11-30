@@ -684,6 +684,8 @@ export interface RentalRecord {
   tenant_id_number?: string | null;
   owner_name?: string | null;
   owner_phone?: string | null;
+  off_crm_broker_name?: string | null;
+  off_crm_broker_phone?: string | null;
   agent_id?: string | null;
   monthly_rent: number;
   deposit_amount: number;

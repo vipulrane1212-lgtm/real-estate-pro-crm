@@ -54,7 +54,7 @@ export async function GET(request: Request) {
       params.push(`%${search.trim()}%`);
       const sIdx = params.length;
       conditions.push(
-        `(r.tenant_name ILIKE $${sIdx} OR r.tenant_phone ILIKE $${sIdx} OR COALESCE(r.owner_name, '') ILIKE $${sIdx} OR p.title ILIKE $${sIdx})`
+        `(r.tenant_name ILIKE $${sIdx} OR r.tenant_phone ILIKE $${sIdx} OR COALESCE(r.owner_name, '') ILIKE $${sIdx} OR COALESCE(r.off_crm_broker_name, '') ILIKE $${sIdx} OR p.title ILIKE $${sIdx})`
       );
     }
 
@@ -72,6 +72,8 @@ export async function GET(request: Request) {
         r.tenant_id_number,
         r.owner_name,
         r.owner_phone,
+        r.off_crm_broker_name,
+        r.off_crm_broker_phone,
         r.agent_id,
         r.monthly_rent,
         r.deposit_amount,
@@ -171,6 +173,8 @@ export async function POST(request: Request) {
       tenant_id_number,
       owner_name,
       owner_phone,
+      off_crm_broker_name,
+      off_crm_broker_phone,
       agent_id,
       monthly_rent,
       deposit_amount = 0,
@@ -254,6 +258,8 @@ export async function POST(request: Request) {
         tenant_id_number,
         owner_name,
         owner_phone,
+        off_crm_broker_name,
+        off_crm_broker_phone,
         agent_id,
         monthly_rent,
         deposit_amount,
@@ -268,7 +274,7 @@ export async function POST(request: Request) {
         booking_amount,
         booking_date,
         notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active', $15, $16, $17, $18, $19, $20, $21)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'active', $16, $17, $18, $19, $20, $21, $22, $23)
       RETURNING *
     `;
 
@@ -281,6 +287,8 @@ export async function POST(request: Request) {
       targetTenantIdNumber,
       owner_name ? owner_name.trim() : null,
       owner_phone ? owner_phone.trim() : null,
+      off_crm_broker_name ? String(off_crm_broker_name).trim() : null,
+      off_crm_broker_phone ? String(off_crm_broker_phone).trim() : null,
       targetAgentId,
       rentNum,
       Number(deposit_amount) || 0,
