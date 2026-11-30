@@ -18,6 +18,10 @@ import {
   Check,
   X,
   Loader2,
+  Copy,
+  ExternalLink,
+  MessageSquare,
+  Share2,
 } from 'lucide-react';
 import { ProjectSubmissionRecord, ProjectSubmissionStatus } from '@/lib/supabase/types';
 import { Button } from '@/components/ui/button';
@@ -42,6 +46,32 @@ export function ProjectsManagement() {
   const [rejectReason, setRejectReason] = useState('');
   const [isProcessingAction, setIsProcessingAction] = useState(false);
   const [successBanner, setSuccessBanner] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleCopyPublicLink = async () => {
+    const origin =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : 'https://real-estate-pro-crm.vercel.app';
+    const publicUrl = `${origin}/submit-project`;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 3000);
+    } catch {
+      // fallback
+    }
+  };
+
+  const shareWhatsAppMessage = () => {
+    const origin =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : 'https://real-estate-pro-crm.vercel.app';
+    const publicUrl = `${origin}/submit-project`;
+    const text = `Namaste! Please submit your project details, pricing, and brochure directly on our Diksha Real Estate developer portal here: ${publicUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
 
   const fetchSubmissions = async () => {
     try {
@@ -146,7 +176,7 @@ export function ProjectsManagement() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -160,13 +190,86 @@ export function ProjectsManagement() {
           </Button>
 
           <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopyPublicLink}
+            className="text-slate-700 hover:text-amber-700 gap-1.5"
+            title="Copy public link to share with builders and landowners"
+          >
+            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 text-slate-500" />}
+            {copiedLink ? 'Link Copied!' : 'Copy Form Link'}
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={shareWhatsAppMessage}
+            className="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 gap-1.5"
+            title="Share submission form link on WhatsApp"
+          >
+            <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+            Share WhatsApp
+          </Button>
+
+          <a
+            href="/submit-project"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-900 border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 py-1.5 transition"
+            title="Preview the public builder submission form in a new tab"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+            <span className="hidden md:inline">Preview Form</span>
+          </a>
+
+          <Button
             variant="primary"
             size="sm"
             onClick={() => setIsCreateModalOpen(true)}
+            className="gap-1.5 shadow-xs"
           >
             <Plus className="h-4 w-4" />
             Submit New Project
           </Button>
+        </div>
+      </div>
+
+      {/* Public Link Share Banner */}
+      <div className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-amber-50/40 p-4 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 border border-amber-500/20">
+            <Share2 className="h-4 w-4" />
+          </div>
+          <div>
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-2">
+              Share Public Submission Portal with Builders & Clients
+              <span className="rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold px-2 py-0.5">Live</span>
+            </h4>
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              Builders and developers can upload their township, plots, or apartment proposals directly via{' '}
+              <a href="/submit-project" target="_blank" className="font-mono text-amber-700 underline font-semibold">
+                /submit-project
+              </a>{' '}
+              without an account. Submissions land directly in this queue for your approval.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          <button
+            onClick={handleCopyPublicLink}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-300 hover:border-slate-400 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition cursor-pointer"
+          >
+            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+            {copiedLink ? 'Copied!' : 'Copy Link'}
+          </button>
+          <button
+            onClick={shareWhatsAppMessage}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            WhatsApp
+          </button>
         </div>
       </div>
 
@@ -321,20 +424,44 @@ export function ProjectsManagement() {
 
                   {/* Photos preview */}
                   {sub.photos && sub.photos.length > 0 && (
-                    <div className="mt-3 flex items-center gap-2">
-                      <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                        <ImageIcon className="h-3 w-3" /> {sub.photos.length} Photo{sub.photos.length > 1 ? 's' : ''}
-                      </span>
-                      <div className="flex gap-1.5 overflow-x-auto py-1">
-                        {sub.photos.slice(0, 4).map((p, i) => (
-                          <span
-                            key={i}
-                            className="inline-block max-w-[120px] truncate rounded bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600"
-                            title={p}
-                          >
-                            {p.split('/').pop() || p}
-                          </span>
-                        ))}
+                    <div className="mt-3">
+                      <div className="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1">
+                        <ImageIcon className="h-3 w-3 text-slate-400" />
+                        <span>Project Photos & Attachments ({sub.photos.length})</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 py-0.5">
+                        {sub.photos.map((p, i) => {
+                          const isImage = p.match(/\.(jpeg|jpg|png|webp|avif|gif)$/i) || p.startsWith('/uploads/');
+                          return isImage ? (
+                            <a
+                              key={i}
+                              href={p}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="group relative h-11 w-11 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 hover:ring-2 hover:ring-amber-500 transition shadow-2xs block"
+                              title="Click to view full image"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={p}
+                                alt={`Project media ${i + 1}`}
+                                className="h-full w-full object-cover group-hover:scale-105 transition"
+                              />
+                            </a>
+                          ) : (
+                            <a
+                              key={i}
+                              href={p}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition"
+                              title={p}
+                            >
+                              <ExternalLink className="h-3 w-3 text-slate-400" />
+                              <span className="truncate max-w-[140px]">{p.split('/').pop() || 'Brochure Link'}</span>
+                            </a>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

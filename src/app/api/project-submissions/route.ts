@@ -167,8 +167,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Client contact phone is required' }, { status: 400 });
     }
 
-    // Ensure photos is an array of strings (max 5)
-    const sanitizedPhotos = Array.isArray(photos) ? photos.slice(0, 5) : [];
+    // Ensure photos is an array of strings (max 10)
+    const sanitizedPhotos = Array.isArray(photos) ? photos.slice(0, 10) : [];
 
     const insertSql = `
       INSERT INTO public.project_submissions (
