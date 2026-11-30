@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { findDuplicateLead } from '@/lib/leads/duplicate-check';
 
@@ -64,6 +69,12 @@ export async function POST(request: Request) {
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'reassign_leads')) {
+      return forbiddenResponse('Forbidden: Bulk CSV lead import requires Owner or Lead Reassignment permission.');
+    }
+
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
 
     const contentType = request.headers.get('content-type') || '';
     let parsedRows: ImportRow[] = [];
@@ -161,15 +172,22 @@ export async function POST(request: Request) {
       // Check for duplicate phone
       const duplicate = await findDuplicateLead(cleanPhone);
       if (duplicate) {
+        const isPeerLead = !canSeeAllLeads && duplicate.assigned_to !== auth.employeeId;
         duplicates.push({
           row: rowNum,
           name: row.fullName,
           phone: cleanPhone,
-          existingLead: {
-            id: duplicate.id,
-            name: duplicate.full_name,
-            status: duplicate.status,
-          },
+          existingLead: isPeerLead
+            ? {
+                id: null,
+                name: 'Registered Client (Another Team Member)',
+                status: 'assigned',
+              }
+            : {
+                id: duplicate.id,
+                name: duplicate.full_name,
+                status: duplicate.status,
+              },
         });
         continue;
       }
@@ -200,7 +218,7 @@ export async function POST(request: Request) {
       let sanitizedType = row.leadType || 'buy';
       if (!validTypes.includes(sanitizedType)) sanitizedType = 'buy';
 
-      const assignedEmployeeId = auth.isAdmin ? null : auth.employeeId;
+      const assignedEmployeeId = canReassign ? null : auth.employeeId;
 
       try {
         const insertRes = await query<{ id: string }>(
@@ -262,7 +280,7 @@ export async function POST(request: Request) {
     // Log import to audit_logs
     if (successCount > 0 || duplicates.length > 0) {
       await query(
-        `INSERT INTO public.audit_logs (user_id, action, entity, entity_id, details)
+        `INSERT INTO public.audit_logs (actor_id, action, entity_type, entity_id, new_data)
          VALUES ($1, $2, $3, $4, $5)`,
         [
           auth.userId,

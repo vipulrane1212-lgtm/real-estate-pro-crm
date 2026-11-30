@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 
@@ -22,7 +22,8 @@ export async function POST(
       return NextResponse.json({ error: 'Follow-up not found' }, { status: 404 });
     }
 
-    if (!auth.isAdmin && existing[0].assigned_to !== auth.employeeId) {
+    const canManageTeam = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canManageTeam && existing[0].assigned_to !== auth.employeeId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

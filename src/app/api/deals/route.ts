@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   canUsePrivilege,
+  forbiddenResponse,
   getAuthContext,
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
@@ -159,23 +160,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Valid final deal value is required' }, { status: 400 });
     }
 
-    // Determine closing agent (employees without edit_deals_brokerage only close own deals)
-    const canAssignDeal = auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
-    let targetEmployeeId = canAssignDeal ? employee_id : auth.employeeId;
-    if (!targetEmployeeId) {
-      const leadRow = await query<{ assigned_to: string }>('SELECT assigned_to FROM public.leads WHERE id = $1', [targetLeadId]);
-      targetEmployeeId = canAssignDeal
-        ? leadRow[0]?.assigned_to || auth.employeeId
-        : auth.employeeId;
-    }
-    if (!targetEmployeeId && auth.isSuperAdmin) {
-      const fallbackEmp = await query<{ id: string }>(
-        'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
-      );
-      targetEmployeeId = fallbackEmp[0]?.id || null;
+    // Verify lead exists & ownership before closing a deal
+    const leadRow = await query<{ assigned_to: string | null }>(
+      'SELECT assigned_to FROM public.leads WHERE id = $1 LIMIT 1',
+      [targetLeadId]
+    );
+    if (leadRow.length === 0) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
     }
 
-    if (!targetEmployeeId) {
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads') || canUsePrivilege(auth, 'edit_deals_brokerage');
+    if (!canSeeAllLeads && leadRow[0].assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: You can only close deals for your own assigned leads.');
+    }
+
+    // Determine closing agent (employees without edit_deals_brokerage only close own deals).
+    // If Owner explicitly selects "Owner (Company Direct)" (employee_id === 'owner_direct' or empty with no lead agent), keep targetEmployeeId = null so staff doesn't get unearned incentive credit.
+    const canAssignDeal = auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
+    let targetEmployeeId: string | null = canAssignDeal
+      ? employee_id === 'owner_direct'
+        ? null
+        : employee_id || leadRow[0]?.assigned_to || null
+      : auth.employeeId;
+
+    if (!targetEmployeeId && !auth.isSuperAdmin) {
       return NextResponse.json({ error: 'Active employee assignment required for deal' }, { status: 400 });
     }
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 
@@ -23,8 +23,9 @@ export async function GET(request: Request) {
     ];
     const params: unknown[] = [];
 
-    // Role-based visibility: Employee only gets assigned reminders
-    if (!auth.isAdmin) {
+    // Strict isolation: only Owner or view_all_leads sees peer overdue reminders
+    const canSeeAll = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAll) {
       if (!auth.employeeId) {
         return NextResponse.json({ reminders: [] });
       }

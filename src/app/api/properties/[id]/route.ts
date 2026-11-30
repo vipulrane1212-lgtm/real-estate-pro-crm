@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Property } from '@/lib/supabase/types';
 
@@ -68,6 +73,10 @@ export async function GET(
     }
 
     const r = rows[0];
+    const canSeeOwnerContacts =
+      auth.isSuperAdmin || canAccessModule(auth, 'properties', 'edit');
+    const canSeeTeamAgents =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
     const property = {
       ...r,
       price: Number(r.price),
@@ -75,7 +84,12 @@ export async function GET(
       photos: Array.isArray(r.photos) ? r.photos : [],
       videos: Array.isArray(r.videos) ? r.videos : [],
       amenities: Array.isArray(r.amenities) ? r.amenities : [],
-      assigned_agent: r.assigned_agent_id ? r.assigned_agent : null,
+      owner_name: canSeeOwnerContacts ? r.owner_name : null,
+      owner_phone: canSeeOwnerContacts ? r.owner_phone : null,
+      assigned_agent:
+        r.assigned_agent_id && (canSeeTeamAgents || r.assigned_agent_id === auth.employeeId)
+          ? r.assigned_agent
+          : null,
     };
 
     return NextResponse.json({ property });
@@ -95,11 +109,10 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role Enforcement: Employees cannot edit properties. Only owner / admin can edit properties.
-    if (auth.role === 'employee' || (!auth.isAdmin && auth.role !== 'super_admin')) {
-      return NextResponse.json(
-        { error: 'Forbidden: Employees cannot edit property listings. Only the business owner can edit properties.' },
-        { status: 403 }
+    // Strict RBAC Enforcement: Only Owner or staff granted properties.edit
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'properties', 'edit')) {
+      return forbiddenResponse(
+        'Forbidden: Employees cannot edit property listings. Only the Owner can edit properties.'
       );
     }
 
@@ -202,8 +215,8 @@ export async function DELETE(
 ) {
   try {
     const auth = await getAuthContext();
-    if (!auth || auth.role === 'employee' || (!auth.isAdmin && auth.role !== 'super_admin')) {
-      return NextResponse.json({ error: 'Forbidden: Only the business owner can delete properties' }, { status: 403 });
+    if (!auth || (!auth.isSuperAdmin && !canAccessModule(auth, 'properties', 'delete'))) {
+      return forbiddenResponse('Forbidden: Only the Owner can delete properties');
     }
 
     const { id } = await params;

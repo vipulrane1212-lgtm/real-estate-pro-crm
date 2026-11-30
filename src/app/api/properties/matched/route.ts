@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  canAccessModule,
   canUsePrivilege,
   forbiddenResponse,
   getAuthContext,
@@ -185,6 +186,9 @@ Interested in scheduling a site visit? Reply to this message or call our executi
 
         const whatsAppShareUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(shareMessage)}`;
 
+        const canSeeOwnerContacts =
+          auth.isSuperAdmin || canAccessModule(auth, 'properties', 'edit');
+
         matches.push({
           property: {
             ...p,
@@ -192,6 +196,12 @@ Interested in scheduling a site visit? Reply to this message or call our executi
             size_sqft: p.size_sqft ? Number(p.size_sqft) : null,
             photos: Array.isArray(p.photos) ? p.photos : [],
             amenities: Array.isArray(p.amenities) ? p.amenities : [],
+            owner_name: canSeeOwnerContacts ? p.owner_name : null,
+            owner_phone: canSeeOwnerContacts ? p.owner_phone : null,
+            assigned_agent:
+              p.assigned_agent_id && (canSeeAll || p.assigned_agent_id === auth.employeeId)
+                ? p.assigned_agent
+                : null,
           },
           score: Math.min(score, 100),
           reasons,

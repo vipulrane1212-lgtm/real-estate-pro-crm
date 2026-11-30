@@ -8,6 +8,7 @@ export interface DuplicateLeadInfo {
   source: string;
   status: string;
   created_at: string;
+  assigned_to: string | null;
   assigned_employee_name: string | null;
 }
 
@@ -35,6 +36,7 @@ export async function findDuplicateLead(
       l.source,
       l.status,
       l.created_at,
+      l.assigned_to,
       p.full_name as assigned_employee_name
     FROM public.leads l
     LEFT JOIN public.employees e ON l.assigned_to = e.id

@@ -12,6 +12,9 @@ export async function GET() {
     }
 
     const status = await getCrmDemoStatus();
+    if (!auth.isSuperAdmin) {
+      return NextResponse.json({ isDemoLoaded: status.isDemoLoaded });
+    }
     return NextResponse.json(status);
   } catch (err) {
     console.error('Error fetching global demo status:', err);

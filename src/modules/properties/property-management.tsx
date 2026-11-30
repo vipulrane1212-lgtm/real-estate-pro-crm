@@ -141,9 +141,10 @@ function getPropertyMedia(property: Property | null): NormalizedMedia[] {
 }
 
 export function PropertyManagement() {
-  const { role } = useAuth();
-  const isOwner = role === 'super_admin' || role === 'admin';
-  const isEmployee = role === 'employee';
+  const { isSuperAdmin, canModule, isLoading: authLoading } = useAuth();
+  const isOwner = isSuperAdmin || canModule('properties', 'edit');
+  const isEmployee = !isOwner;
+  const canViewDirectory = isSuperAdmin || canModule('employees', 'view');
 
   const [properties, setProperties] = useState<Property[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; profile?: { full_name: string } }>>([]);
@@ -194,21 +195,18 @@ export function PropertyManagement() {
     }
   };
 
-  const fetchEmployees = async () => {
-    try {
-      const res = await fetch('/api/employees');
-      if (res.ok) {
-        const data = await res.json();
-        setEmployees(data.employees || []);
-      }
-    } catch {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    if (authLoading || !canViewDirectory) return;
+    fetch('/api/employees')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.employees) setEmployees(data.employees);
+      })
+      .catch(() => {});
+  }, [authLoading, canViewDirectory]);
 
   useEffect(() => {
     fetchProperties();
-    fetchEmployees();
     const handleToggle = () => fetchProperties();
     window.addEventListener('diksha_demo_toggle', handleToggle);
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);

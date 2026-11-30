@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { SiteVisit } from '@/lib/supabase/types';
 
@@ -26,7 +30,9 @@ export async function PATCH(
     const visit = existingRows[0];
 
     // Check permission
-    if (!auth.isAdmin && visit.assigned_to !== auth.employeeId) {
+    const canManageTeamVisits =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canManageTeamVisits && visit.assigned_to !== auth.employeeId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -149,7 +155,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Site visit not found' }, { status: 404 });
     }
 
-    if (!auth.isAdmin && existing[0].assigned_to !== auth.employeeId) {
+    const canDeleteVisit =
+      auth.isSuperAdmin ||
+      canAccessModule(auth, 'site_visits', 'delete') ||
+      existing[0].assigned_to === auth.employeeId;
+    if (!canDeleteVisit) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

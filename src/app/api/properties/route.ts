@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Property } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -61,11 +66,18 @@ export async function GET(request: Request) {
       conditions.push(`p.price <= $${params.length}`);
     }
 
+    const canSeeOwnerContacts =
+      auth.isSuperAdmin || canAccessModule(auth, 'properties', 'edit');
+    const canSeeTeamAgents =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+
     if (search) {
       params.push(`%${search}%`);
       const searchIndex = params.length;
       conditions.push(
-        `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex} OR p.owner_name ILIKE $${searchIndex})`
+        canSeeOwnerContacts
+          ? `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex} OR p.owner_name ILIKE $${searchIndex})`
+          : `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex})`
       );
     }
 
@@ -125,7 +137,12 @@ export async function GET(request: Request) {
       photos: Array.isArray(r.photos) ? r.photos : [],
       videos: Array.isArray(r.videos) ? r.videos : [],
       amenities: Array.isArray(r.amenities) ? r.amenities : [],
-      assigned_agent: r.assigned_agent_id ? r.assigned_agent : null,
+      owner_name: canSeeOwnerContacts ? r.owner_name : null,
+      owner_phone: canSeeOwnerContacts ? r.owner_phone : null,
+      assigned_agent:
+        r.assigned_agent_id && (canSeeTeamAgents || r.assigned_agent_id === auth.employeeId)
+          ? r.assigned_agent
+          : null,
     }));
 
     return NextResponse.json({ properties });
@@ -142,11 +159,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role Enforcement: Employees cannot add properties. Only owner / admin can add properties.
-    if (auth.role === 'employee' || (!auth.isAdmin && auth.role !== 'super_admin')) {
-      return NextResponse.json(
-        { error: 'Forbidden: Employees cannot add property listings. Only the business owner can add properties.' },
-        { status: 403 }
+    // Strict RBAC Enforcement: Only Owner or staff explicitly granted properties.create
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'properties', 'create')) {
+      return forbiddenResponse(
+        'Forbidden: Employees cannot add property listings. Only the Owner or permitted admins can add properties.'
       );
     }
 

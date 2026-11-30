@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { WhatsAppMessage } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -34,7 +38,8 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    if (!auth.isAdmin) {
+    const canSeeAllMsgs = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAllMsgs) {
       if (!auth.employeeId) {
         return NextResponse.json({ messages: [] });
       }
@@ -115,7 +120,7 @@ export async function POST(request: Request) {
     }
 
     let targetEmployeeId = auth.employeeId;
-    if (!targetEmployeeId && auth.isAdmin) {
+    if (!targetEmployeeId && auth.isSuperAdmin) {
       const fallbackEmp = await query<{ id: string }>(
         'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
       );
@@ -125,13 +130,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Active employee profile required' }, { status: 400 });
     }
 
-    // Verify lead
-    const leadRows = await query<{ full_name: string; phone: string }>(
-      'SELECT full_name, phone FROM public.leads WHERE id = $1',
+    // Verify lead & ownership
+    const leadRows = await query<{ full_name: string; phone: string; assigned_to: string | null }>(
+      'SELECT full_name, phone, assigned_to FROM public.leads WHERE id = $1',
       [targetLeadId]
     );
     if (leadRows.length === 0) {
       return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    if (!auth.isSuperAdmin && !canUsePrivilege(auth, 'view_all_leads') && leadRows[0].assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: You can only send WhatsApp messages to your own assigned leads.');
     }
 
     const lead = leadRows[0];

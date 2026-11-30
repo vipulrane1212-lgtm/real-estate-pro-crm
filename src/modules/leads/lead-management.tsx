@@ -103,10 +103,11 @@ function getSourceBadgeClass(src?: string): string {
 export function LeadManagement() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; designation: string; profile?: { full_name: string } }>>([]);
-  const { isAdmin: contextIsAdmin } = useAuth();
+  const { isSuperAdmin, canModule, canSpecial, isLoading: authLoading } = useAuth();
   const [assignedCounts, setAssignedCounts] = useState<{ unassigned: number; [id: string]: number }>({ unassigned: 0 });
-  const [isAdmin, setIsAdmin] = useState(false);
-  const effectiveIsAdmin = isAdmin || Boolean(contextIsAdmin);
+  const canBulkImport = isSuperAdmin || canSpecial('reassign_leads');
+  const canExportLeads = isSuperAdmin || canSpecial('export_leads_csv');
+  const effectiveIsAdmin = isSuperAdmin || canSpecial('view_all_leads') || canSpecial('reassign_leads');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -176,32 +177,27 @@ export function LeadManagement() {
     }
   };
 
-  const fetchEmployeesAndAuth = async () => {
-    try {
-      const [authRes, empRes] = await Promise.all([
-        fetch('/api/auth/me'),
-        fetch('/api/employees'),
-      ]);
+  const canViewDirectory = isSuperAdmin || canModule('employees', 'view');
 
-      if (authRes.ok) {
-        const authData = await authRes.json();
-        const role = authData.role || authData.profile?.role;
-        setIsAdmin(role === 'admin' || role === 'super_admin' || Boolean(authData.isAdmin));
-      }
-
-      if (empRes.ok) {
-        const empData = await empRes.json();
-        setEmployees(empData.employees || []);
-      }
-    } catch (e) {
-      console.error('Failed to load employees', e);
+  useEffect(() => {
+    if (authLoading || !canViewDirectory) {
+      setEmployees([]);
+      return;
     }
-  };
+    fetch('/api/employees')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((empData) => {
+        if (empData?.employees) {
+          setEmployees(empData.employees);
+        }
+      })
+      .catch((e) => console.error('Failed to load employees', e));
+  }, [authLoading, canViewDirectory]);
 
   useEffect(() => {
     const init = async () => {
       setIsLoading(true);
-      await Promise.all([fetchEmployeesAndAuth(), fetchLeads()]);
+      await fetchLeads();
       setIsLoading(false);
     };
     init();
@@ -425,28 +421,32 @@ export function LeadManagement() {
           </Button>
 
           {/* Import CSV */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsImportModalOpen(true)}
-            className="gap-1.5"
-          >
-            <Upload className="h-4 w-4" />
-            <span className="hidden xs:inline sm:inline">Import CSV</span>
-            <span className="xs:hidden sm:hidden">Import</span>
-          </Button>
+          {canBulkImport && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportModalOpen(true)}
+              className="gap-1.5"
+            >
+              <Upload className="h-4 w-4" />
+              <span className="hidden xs:inline sm:inline">Import CSV</span>
+              <span className="xs:hidden sm:hidden">Import</span>
+            </Button>
+          )}
 
           {/* Export CSV */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportCSV}
-            className="gap-1.5"
-          >
-            <Download className="h-4 w-4" />
-            <span className="hidden xs:inline sm:inline">Export CSV</span>
-            <span className="xs:hidden sm:hidden">Export</span>
-          </Button>
+          {canExportLeads && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              className="gap-1.5"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden xs:inline sm:inline">Export CSV</span>
+              <span className="xs:hidden sm:hidden">Export</span>
+            </Button>
+          )}
 
           {/* View mode toggle */}
           <div className="flex items-center rounded-lg border border-slate-300 bg-white p-0.5">

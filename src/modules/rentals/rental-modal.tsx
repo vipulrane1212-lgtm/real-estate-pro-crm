@@ -29,6 +29,8 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
   const [rentDueDay, setRentDueDay] = useState('5');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [brokerageType, setBrokerageType] = useState<'months' | 'percentage'>('months');
+  const [brokerageMonths, setBrokerageMonths] = useState('1');
   const [brokeragePct, setBrokeragePct] = useState('2.0');
   const [bookingAmount, setBookingAmount] = useState('');
   const [status, setStatus] = useState<RentalStatus>('active');
@@ -100,6 +102,13 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
     setErrorMessage('');
 
     try {
+      const rentVal = Number(monthlyRent) || 0;
+      const calculatedBrokerage =
+        brokerageType === 'months'
+          ? Math.round(rentVal * (Number(brokerageMonths) || 0))
+          : Math.round((rentVal * (Number(brokeragePct) || 0)) / 100);
+      void calculatedBrokerage;
+
       const res = await fetch('/api/rentals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -117,7 +126,9 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
           rent_due_day: Number(rentDueDay) || 5,
           agreement_start_date: startDate,
           agreement_end_date: endDate,
-          brokerage_percentage: Number(brokeragePct) || 2.0,
+          brokerage_type: brokerageType,
+          brokerage_months: brokerageType === 'months' ? Number(brokerageMonths) || 0 : null,
+          brokerage_percentage: brokerageType === 'percentage' ? Number(brokeragePct) || 0 : null,
           booking_amount: Number(bookingAmount) || 0,
           status,
           notes,
@@ -340,31 +351,126 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Brokerage Rate (%)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={brokeragePct}
-                onChange={(e) => setBrokeragePct(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
-                placeholder="2.0"
-              />
+          {/* Brokerage Type & Commission Calculator (% vs Months of Rent) */}
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-bold text-slate-900 block">
+                  Brokerage / Commission Calculation Mode
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Choose whether broker commission is charged by Months of Rent (e.g. 1 mo / 1.5 mo) or by %.
+                </span>
+              </div>
+
+              <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBrokerageType('months')}
+                  className={`rounded-md px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                    brokerageType === 'months'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  By Month(s) Rent
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrokerageType('percentage')}
+                  className={`rounded-md px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                    brokerageType === 'percentage'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  By Percentage (%)
+                </button>
+              </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+              {brokerageType === 'months' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Brokerage Months * <span className="text-[10px] font-normal text-slate-500">(e.g. 1 = 1 month rent, 1.5 = 1.5 months)</span>
+                  </label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.25"
+                      value={brokerageMonths}
+                      onChange={(e) => setBrokerageMonths(e.target.value)}
+                      className="w-28 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold focus:border-slate-900 focus:outline-hidden"
+                      placeholder="1.5"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {['0.5', '1', '1.5', '2'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setBrokerageMonths(preset)}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                            brokerageMonths === preset
+                              ? 'border-amber-500 bg-amber-100 text-amber-900'
+                              : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {preset} Mo
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Brokerage Rate (%) <span className="text-[10px] font-normal text-slate-500">(% of Monthly Rent)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={brokeragePct}
+                    onChange={(e) => setBrokeragePct(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold focus:border-slate-900 focus:outline-hidden"
+                    placeholder="2.0"
+                  />
+                </div>
+              )}
+
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                  Payable Brokerage Amount
+                </div>
+                <div className="text-base font-extrabold text-emerald-900">
+                  ₹
+                  {(brokerageType === 'months'
+                    ? Math.round((Number(monthlyRent) || 0) * (Number(brokerageMonths) || 0))
+                    : Math.round(((Number(monthlyRent) || 0) * (Number(brokeragePct) || 0)) / 100)
+                  ).toLocaleString('en-IN')}
+                </div>
+                <div className="text-[10px] text-emerald-700">
+                  {brokerageType === 'months'
+                    ? `${Number(brokerageMonths) || 0} month(s) × ₹${(Number(monthlyRent) || 0).toLocaleString('en-IN')}/mo`
+                    : `${Number(brokeragePct) || 0}% of ₹${(Number(monthlyRent) || 0).toLocaleString('en-IN')}/mo`}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                Assigned Agent
+                Assigned Agent {employees.length > 0 ? '(or Owner Direct)' : ''}
               </label>
               <select
                 value={agentId}
                 onChange={(e) => setAgentId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden bg-white"
               >
-                <option value="">-- Assign Agent --</option>
+                <option value="">{employees.length > 0 ? '-- Owner (Company Direct) --' : '-- Auto Assign to Me --'}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.profile?.full_name || 'Agent'} ({emp.designation})

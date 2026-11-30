@@ -88,11 +88,12 @@ export function LeadModal({
   const [errorMessage, setErrorMessage] = useState('');
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [duplicateWarning, setDuplicateWarning] = useState<{
-    id: string;
+    id: string | null;
     full_name: string;
     phone: string;
     status: string;
     assigned_name?: string | null;
+    isRestrictedPeerLead?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -248,16 +249,18 @@ export function LeadModal({
                   {duplicateWarning.assigned_name || 'Unassigned'}).
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      window.location.href = `/leads?search=${encodeURIComponent(duplicateWarning.phone)}`;
-                    }}
-                    className="rounded bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 cursor-pointer"
-                  >
-                    Open Existing Lead
-                  </button>
+                  {!duplicateWarning.isRestrictedPeerLead && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        window.location.href = `/leads?search=${encodeURIComponent(duplicateWarning.phone)}`;
+                      }}
+                      className="rounded bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 cursor-pointer"
+                    >
+                      Open Existing Lead
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

@@ -79,7 +79,9 @@ export async function GET(request: Request) {
         TO_CHAR(r.agreement_start_date, 'YYYY-MM-DD') as agreement_start_date,
         TO_CHAR(r.agreement_end_date, 'YYYY-MM-DD') as agreement_end_date,
         r.status,
+        COALESCE(r.brokerage_type, 'percentage') as brokerage_type,
         r.brokerage_percentage,
+        r.brokerage_months,
         r.brokerage_amount,
         r.booking_amount,
         TO_CHAR(r.booking_date, 'YYYY-MM-DD') as booking_date,
@@ -132,6 +134,15 @@ export async function GET(request: Request) {
         ...r,
         monthly_rent: Number(r.monthly_rent),
         deposit_amount: Number(r.deposit_amount || 0),
+        brokerage_type: r.brokerage_type || 'percentage',
+        brokerage_percentage:
+          r.brokerage_percentage !== null && r.brokerage_percentage !== undefined
+            ? Number(r.brokerage_percentage)
+            : null,
+        brokerage_months:
+          r.brokerage_months !== null && r.brokerage_months !== undefined
+            ? Number(r.brokerage_months)
+            : null,
         brokerage_amount: Number(r.brokerage_amount || 0),
         booking_amount: Number(r.booking_amount || 0),
       })),
@@ -166,7 +177,9 @@ export async function POST(request: Request) {
       rent_due_day = 5,
       agreement_start_date,
       agreement_end_date,
+      brokerage_type = 'percentage',
       brokerage_percentage = 2.0,
+      brokerage_months = null,
       booking_amount = 0,
       booking_date,
       notes,
@@ -189,18 +202,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Agreement start and end dates are required' }, { status: 400 });
     }
 
-    // Determine agent (restrict cross-agent assignment to privileged users)
+    // Determine agent (restrict cross-agent assignment to Owner / edit_deals_brokerage)
+    // If Owner creates an Owner-direct rental without selecting an agent, keep targetAgentId = null so staff isn't falsely credited.
     const canAssignRentals = auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
-    let targetAgentId = canAssignRentals ? agent_id || auth.employeeId : auth.employeeId;
-    if (!targetAgentId && auth.isSuperAdmin) {
-      const fallbackEmp = await query<{ id: string }>(
-        'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
-      );
-      targetAgentId = fallbackEmp[0]?.id || null;
-    }
+    const targetAgentId: string | null = canAssignRentals
+      ? agent_id || null
+      : auth.employeeId;
 
-    const pct = Number(brokerage_percentage) || 2.0;
-    const brokerageAmount = Math.round((rentNum * pct) / 100);
+    const cleanBrokerageType: 'percentage' | 'months' =
+      brokerage_type === 'months' ? 'months' : 'percentage';
+
+    let pct: number | null = null;
+    let monthsVal: number | null = null;
+    let brokerageAmount = 0;
+
+    if (cleanBrokerageType === 'months') {
+      const mNum = Number(brokerage_months);
+      if (isNaN(mNum) || mNum < 0) {
+        return NextResponse.json({ error: 'Valid brokerage months is required' }, { status: 400 });
+      }
+      monthsVal = mNum;
+      pct = null;
+      brokerageAmount = Math.round(rentNum * monthsVal);
+    } else {
+      const pNum = brokerage_percentage !== undefined && brokerage_percentage !== null && brokerage_percentage !== ''
+        ? Number(brokerage_percentage)
+        : 2.0;
+      if (isNaN(pNum) || pNum < 0) {
+        return NextResponse.json({ error: 'Valid brokerage percentage is required' }, { status: 400 });
+      }
+      pct = pNum;
+      monthsVal = null;
+      brokerageAmount = Math.round((rentNum * pct) / 100);
+    }
 
     const isUuid = (val: unknown) =>
       typeof val === 'string' &&
@@ -227,12 +261,14 @@ export async function POST(request: Request) {
         agreement_start_date,
         agreement_end_date,
         status,
+        brokerage_type,
         brokerage_percentage,
+        brokerage_months,
         brokerage_amount,
         booking_amount,
         booking_date,
         notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active', $15, $16, $17, $18, $19)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active', $15, $16, $17, $18, $19, $20, $21)
       RETURNING *
     `;
 
@@ -251,7 +287,9 @@ export async function POST(request: Request) {
       Number(rent_due_day) || 5,
       agreement_start_date,
       agreement_end_date,
+      cleanBrokerageType,
       pct,
+      monthsVal,
       brokerageAmount,
       Number(booking_amount) || 0,
       booking_date || agreement_start_date,
@@ -260,24 +298,32 @@ export async function POST(request: Request) {
 
     const rental = inserted[0];
 
-    // 1. Create Brokerage Record in public.brokerage
-    if (targetAgentId) {
+    // 1. Create Brokerage Record in public.brokerage when brokerageAmount > 0 (supports Owner Direct null agent too)
+    if (brokerageAmount > 0 || targetAgentId) {
+      const brokBasisLabel =
+        cleanBrokerageType === 'months'
+          ? `${monthsVal} month${monthsVal === 1 ? '' : 's'} rent`
+          : `${pct}%`;
       await query(
         `INSERT INTO public.brokerage (
           rental_id,
           agent_id,
           total_brokerage,
           paid_brokerage,
+          brokerage_type,
           brokerage_percentage,
+          brokerage_months,
           payment_status,
           notes
-        ) VALUES ($1, $2, $3, 0, $4, 'unpaid', $5)`,
+        ) VALUES ($1, $2, $3, 0, $4, $5, $6, 'unpaid', $7)`,
         [
           rental.id,
           targetAgentId,
           brokerageAmount,
+          cleanBrokerageType,
           pct,
-          `Brokerage for Rental Agreement #${rental.rental_number} (${tenant_name.trim()})`,
+          monthsVal,
+          `Brokerage (${brokBasisLabel}) for Rental Agreement #${rental.rental_number} (${tenant_name.trim()})`,
         ]
       );
     }

@@ -12,7 +12,7 @@ BEGIN
         v_user_id,
         'admin@diksharealestate.com',
         crypt('AdminPassword123!', gen_salt('bf')),
-        '{"full_name": "Diksha Super Admin", "role": "super_admin"}'::jsonb
+        '{"full_name": "Owner", "role": "super_admin"}'::jsonb
     )
     ON CONFLICT (id) DO UPDATE SET
         encrypted_password = crypt('AdminPassword123!', gen_salt('bf')),
@@ -21,7 +21,7 @@ BEGIN
     INSERT INTO public.profiles (id, full_name, phone, role, is_active)
     VALUES (
         v_user_id,
-        'Diksha Super Admin',
+        'Owner',
         '+91 98765 43210',
         'super_admin',
         true
@@ -29,5 +29,5 @@ BEGIN
     ON CONFLICT (id) DO UPDATE SET
         role = 'super_admin',
         is_active = true,
-        full_name = 'Diksha Super Admin';
+        full_name = 'Owner';
 END$$;

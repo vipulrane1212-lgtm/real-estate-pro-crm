@@ -61,17 +61,20 @@ export async function GET(request: Request) {
       SELECT 
         b.id,
         b.deal_id,
+        b.rental_id,
         b.agent_id,
         b.total_brokerage,
         b.paid_brokerage,
         b.pending_brokerage,
+        COALESCE(b.brokerage_type, 'percentage') as brokerage_type,
         b.brokerage_percentage,
+        b.brokerage_months,
         b.payment_status,
         b.payment_date,
         b.notes,
         b.created_at,
         b.updated_at,
-        json_build_object(
+        CASE WHEN d.id IS NOT NULL THEN json_build_object(
           'id', d.id,
           'deal_number', d.deal_number,
           'deal_value', d.deal_value,
@@ -79,16 +82,27 @@ export async function GET(request: Request) {
           'status', d.status,
           'lead', json_build_object('id', l.id, 'full_name', l.full_name, 'phone', l.phone),
           'property', json_build_object('id', p.id, 'title', p.title, 'location', COALESCE(p.location, p.city))
-        ) as deal,
-        json_build_object(
+        ) ELSE NULL END as deal,
+        CASE WHEN r.id IS NOT NULL THEN json_build_object(
+          'id', r.id,
+          'rental_number', r.rental_number,
+          'tenant_name', r.tenant_name,
+          'monthly_rent', r.monthly_rent,
+          'brokerage_type', r.brokerage_type,
+          'brokerage_months', r.brokerage_months,
+          'property', json_build_object('id', rp_prop.id, 'title', rp_prop.title, 'location', COALESCE(rp_prop.location, rp_prop.city))
+        ) ELSE NULL END as rental,
+        CASE WHEN e.id IS NOT NULL THEN json_build_object(
           'id', e.id,
           'designation', e.designation,
           'profile', json_build_object('full_name', prof.full_name, 'phone', prof.phone)
-        ) as agent
+        ) ELSE NULL END as agent
       FROM public.brokerage b
       LEFT JOIN public.deals d ON b.deal_id = d.id
       LEFT JOIN public.leads l ON d.lead_id = l.id
       LEFT JOIN public.properties p ON d.property_id = p.id
+      LEFT JOIN public.rentals r ON b.rental_id = r.id
+      LEFT JOIN public.properties rp_prop ON r.property_id = rp_prop.id
       LEFT JOIN public.employees e ON b.agent_id = e.id
       LEFT JOIN public.profiles prof ON e.user_id = prof.id
       ${whereClause}
@@ -126,7 +140,15 @@ export async function GET(request: Request) {
         total_brokerage: tot,
         paid_brokerage: pd,
         pending_brokerage: pend,
-        brokerage_percentage: Number(r.brokerage_percentage || 2.0),
+        brokerage_type: r.brokerage_type || 'percentage',
+        brokerage_percentage:
+          r.brokerage_percentage !== null && r.brokerage_percentage !== undefined
+            ? Number(r.brokerage_percentage)
+            : null,
+        brokerage_months:
+          r.brokerage_months !== null && r.brokerage_months !== undefined
+            ? Number(r.brokerage_months)
+            : null,
       };
     });
 

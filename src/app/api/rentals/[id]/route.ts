@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  canAccessModule,
   canUsePrivilege,
   forbiddenResponse,
   getAuthContext,
@@ -39,7 +40,9 @@ export async function GET(
         TO_CHAR(r.agreement_start_date, 'YYYY-MM-DD') as agreement_start_date,
         TO_CHAR(r.agreement_end_date, 'YYYY-MM-DD') as agreement_end_date,
         r.status,
+        COALESCE(r.brokerage_type, 'percentage') as brokerage_type,
         r.brokerage_percentage,
+        r.brokerage_months,
         r.brokerage_amount,
         r.booking_amount,
         TO_CHAR(r.booking_date, 'YYYY-MM-DD') as booking_date,
@@ -186,8 +189,8 @@ export async function DELETE(
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    if (!auth.isAdmin) {
-      return NextResponse.json({ error: 'Forbidden: Only administrators can delete rentals' }, { status: 403 });
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'rentals', 'delete')) {
+      return NextResponse.json({ error: 'Forbidden: Only Owner or permitted managers can delete rentals' }, { status: 403 });
     }
 
     const { id } = await params;

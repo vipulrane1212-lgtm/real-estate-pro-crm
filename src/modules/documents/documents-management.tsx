@@ -21,6 +21,7 @@ import { DocumentRecord, DocumentType } from '@/lib/supabase/types';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DocumentUploadModal } from './document-upload-modal';
+import { useAuth } from '@/modules/auth/auth-context';
 
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
   aadhaar: { label: 'Aadhaar', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -34,8 +35,9 @@ const TYPE_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 export function DocumentsManagement() {
+  const { isSuperAdmin, canModule } = useAuth();
+  const canDeleteDoc = isSuperAdmin || canModule('documents', 'delete');
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -51,13 +53,6 @@ export function DocumentsManagement() {
   const fetchDocuments = async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
     try {
-      // Check auth role
-      const meRes = await fetch('/api/auth/me');
-      if (meRes.ok) {
-        const meData = await meRes.json();
-        setIsAdmin(['super_admin', 'admin'].includes(meData.user?.role));
-      }
-
       const params = new URLSearchParams();
       if (typeFilter !== 'all') params.set('document_type', typeFilter);
       if (expiringOnly) params.set('expiring', 'true');
@@ -270,7 +265,7 @@ export function DocumentsManagement() {
                         <ExternalLink className="h-3.5 w-3.5" />
                         View / Download
                       </a>
-                      {isAdmin && (
+                      {canDeleteDoc && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -412,7 +407,7 @@ export function DocumentsManagement() {
                             <span>View</span>
                           </a>
 
-                          {isAdmin && (
+                          {canDeleteDoc && (
                             <Button
                               variant="ghost"
                               size="sm"

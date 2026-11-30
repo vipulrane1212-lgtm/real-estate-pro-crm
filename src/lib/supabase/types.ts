@@ -494,7 +494,7 @@ export interface Deal {
   deal_number: number;
   lead_id: string;
   property_id: string;
-  employee_id: string;
+  employee_id: string | null;
   deal_value: number;
   commission_amount: number;
   brokerage_percentage: number;
@@ -525,15 +525,19 @@ export interface Deal {
   } | null;
 }
 
+export type BrokerageType = 'percentage' | 'months';
+
 export interface BrokerageRecord {
   id: string;
   deal_id?: string | null;
   rental_id?: string | null;
-  agent_id: string;
+  agent_id: string | null;
   total_brokerage: number;
   paid_brokerage: number;
   pending_brokerage: number;
-  brokerage_percentage: number;
+  brokerage_type?: BrokerageType;
+  brokerage_percentage: number | null;
+  brokerage_months?: number | null;
   payment_status: 'unpaid' | 'partially_paid' | 'fully_paid';
   payment_date: string | null;
   notes: string | null;
@@ -653,6 +657,7 @@ export interface AttendanceRecord {
     profile?: {
       full_name: string;
       phone?: string | null;
+      role?: UserRole;
     };
   } | null;
 }
@@ -686,7 +691,9 @@ export interface RentalRecord {
   agreement_start_date: string;
   agreement_end_date: string;
   status: RentalStatus;
-  brokerage_percentage: number;
+  brokerage_type?: BrokerageType;
+  brokerage_percentage: number | null;
+  brokerage_months?: number | null;
   brokerage_amount: number;
   booking_amount: number;
   booking_date?: string | null;

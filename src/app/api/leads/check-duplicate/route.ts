@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { findDuplicateLead, normalizePhone } from '@/lib/leads/duplicate-check';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +21,24 @@ export async function GET(request: Request) {
     }
 
     const duplicateLead = await findDuplicateLead(last10, excludeLeadId);
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+
+    if (duplicateLead && !canSeeAllLeads && duplicateLead.assigned_to !== auth.employeeId) {
+      return NextResponse.json({
+        isDuplicate: true,
+        normalizedPhone: normalized,
+        duplicateLead: {
+          id: null,
+          lead_number: null,
+          full_name: 'Registered Client (Another Team Member)',
+          phone: normalized,
+          source: 'protected',
+          status: 'assigned',
+          assigned_employee_name: 'Team Member',
+          isRestrictedPeerLead: true,
+        },
+      });
+    }
 
     return NextResponse.json({
       isDuplicate: Boolean(duplicateLead),

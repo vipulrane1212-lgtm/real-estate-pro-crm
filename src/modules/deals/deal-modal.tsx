@@ -283,6 +283,9 @@ export function DealModal({
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-amber-500 focus:outline-hidden"
             >
               <option value="">-- Lead Assigned Agent --</option>
+              {availableEmployees.length > 0 && (
+                <option value="owner_direct">Owner (Company Direct)</option>
+              )}
               {availableEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.profile?.full_name || 'Agent'} ({emp.designation})

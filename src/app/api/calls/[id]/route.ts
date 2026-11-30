@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canAccessModule, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { CallRecord } from '@/lib/supabase/types';
 
@@ -23,8 +23,12 @@ export async function DELETE(
       return NextResponse.json({ error: 'Call log not found' }, { status: 404 });
     }
 
-    // Admin or call creator can delete
-    if (!auth.isAdmin && existing[0].employee_id !== auth.employeeId) {
+    // Owner, permitted calls.delete user, or call creator can delete
+    const canDelete =
+      auth.isSuperAdmin ||
+      canAccessModule(auth, 'calls', 'delete') ||
+      existing[0].employee_id === auth.employeeId;
+    if (!canDelete) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

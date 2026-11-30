@@ -260,14 +260,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'A valid mobile number is required' }, { status: 400 });
     }
 
-    // Duplicate Check by Phone
+    // Duplicate Check by Phone (redact peer info if unprivileged employee)
     const duplicate = await findDuplicateLead(phone);
+    const canViewAllDupes = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
     if (duplicate && allow_duplicate !== true) {
+      const isPeerLead = !canViewAllDupes && duplicate.assigned_to !== auth.employeeId;
       return NextResponse.json(
         {
           error: 'Possible duplicate lead detected with phone number',
           is_duplicate: true,
-          duplicate_lead: duplicate,
+          duplicate_lead: isPeerLead
+            ? {
+                id: null,
+                full_name: 'Registered Client (Another Team Member)',
+                phone: phone,
+                isRestrictedPeerLead: true,
+              }
+            : duplicate,
         },
         { status: 409 }
       );

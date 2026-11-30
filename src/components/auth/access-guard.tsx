@@ -73,12 +73,12 @@ export function AccessGuard({
             <ShieldAlert className="h-6 w-6" />
           </div>
           <h2 className="mt-4 text-lg font-bold text-slate-900">
-            Access Restricted by Main Admin
+            Access Restricted by Owner
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             {superAdminOnly
-              ? 'This control center is strictly reserved for the Super Admin (Main Owner).'
-              : 'You do not currently have special permission from the Super Admin to view this module.'}
+              ? 'This control center is strictly reserved for the Owner.'
+              : 'You do not currently have special permission from the Owner to view this module.'}
           </p>
           <div className="mt-6">
             <Link

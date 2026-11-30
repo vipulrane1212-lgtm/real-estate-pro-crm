@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { SiteVisit } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -164,14 +168,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'visit_date is required' }, { status: 400 });
     }
 
-    // Determine assigned employee
-    let targetEmployeeId = assigned_to || assignedTo;
+    // Verify lead ownership unless Owner or view_all_leads
+    const leadCheck = await query<{ assigned_to: string | null }>(
+      'SELECT assigned_to FROM public.leads WHERE id = $1',
+      [targetLeadId]
+    );
+    if (leadCheck.length === 0) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    const canViewAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canViewAllLeads && leadCheck[0].assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: You can only schedule site visits for your own assigned leads.');
+    }
+
+    // Determine assigned employee (cross-employee assignment restricted to Owner / reassign_leads)
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
+    let targetEmployeeId = canReassign ? assigned_to || assignedTo : auth.employeeId;
     if (!targetEmployeeId) {
-      // Default to lead assigned employee or current employee
-      const leadCheck = await query<{ assigned_to: string }>('SELECT assigned_to FROM public.leads WHERE id = $1', [targetLeadId]);
       targetEmployeeId = leadCheck[0]?.assigned_to || auth.employeeId;
     }
-    if (!targetEmployeeId && auth.isAdmin) {
+    if (!targetEmployeeId && auth.isSuperAdmin) {
       const fallbackEmp = await query<{ id: string }>(
         'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
       );

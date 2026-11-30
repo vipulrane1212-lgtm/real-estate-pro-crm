@@ -420,7 +420,7 @@ export function EmployeeManagement() {
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {isSuperAdmin
-              ? 'Super Admin Control Center: Manage staff accounts, salaries, incentive thresholds, and special access grants.'
+              ? 'Owner Control Center: Manage staff accounts, salaries, incentive thresholds, and special access grants.'
               : 'Team performance telemetry & directory.'}
           </p>
         </div>
@@ -715,7 +715,7 @@ export function EmployeeManagement() {
                             <div className="font-medium text-slate-800">{emp.designation}</div>
                             <div className="text-xs text-slate-500 capitalize">
                               {profile?.role === 'super_admin'
-                                ? 'Super Admin (Owner / God)'
+                                ? 'Owner'
                                 : profile?.role === 'admin'
                                 ? 'Trusted Admin'
                                 : 'Field Employee'}
@@ -936,7 +936,7 @@ export function EmployeeManagement() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Add New Employee & Salary Structure"
-        description="Super Admin only: Create login credentials, configure Fixed Salary & Incentive Thresholds, and choose trust level."
+        description="Owner only: Create login credentials, configure Fixed Salary & Incentive Thresholds, and choose trust level."
         maxWidth="xl"
       >
         <form onSubmit={handleCreateEmployee} className="space-y-4">
@@ -1201,7 +1201,7 @@ export function EmployeeManagement() {
         isOpen={isEditCompModalOpen}
         onClose={() => setIsEditCompModalOpen(false)}
         title={`Edit Salary & Threshold: ${selectedEmployee?.profile?.full_name || 'Agent'}`}
-        description="Super Admin control over Fixed Salary, Exempt Buffer, Block Size, and Incentive %."
+        description="Owner control over Fixed Salary, Exempt Buffer, Block Size, and Incentive %."
         maxWidth="lg"
       >
         <form onSubmit={handleSaveCompensation} className="space-y-4">
@@ -1351,7 +1351,7 @@ export function EmployeeManagement() {
         isOpen={isEditPermsModalOpen}
         onClose={() => setIsEditPermsModalOpen(false)}
         title={`Trust & Special Permissions: ${selectedEmployee?.profile?.full_name || 'Agent'}`}
-        description="Only Super Admin controls permissions. Grant special privileges strictly based on trust."
+        description="Only the Owner controls permissions. Grant special privileges strictly based on trust."
         maxWidth="xl"
       >
         <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">

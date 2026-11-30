@@ -448,13 +448,22 @@ export function RentalsManagement() {
                         </a>
                       </div>
                       <div>
-                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Monthly Rent</span>
+                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Monthly Rent &amp; Brokerage</span>
                         <span className="font-bold text-slate-900 block">
                           ₹{rental.monthly_rent.toLocaleString('en-IN')}/mo
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-slate-500 block">
                           Dep: ₹{rental.deposit_amount.toLocaleString('en-IN')}
                         </span>
+                        {rental.brokerage_amount > 0 && (
+                          <span className="text-[11px] font-semibold text-emerald-700">
+                            Brok: ₹{rental.brokerage_amount.toLocaleString('en-IN')} (
+                            {rental.brokerage_type === 'months'
+                              ? `${rental.brokerage_months ?? 1} Mo`
+                              : `${rental.brokerage_percentage ?? 0}%`}
+                            )
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -618,6 +627,18 @@ export function RentalsManagement() {
                           <div className="text-xs text-slate-500">
                             Deposit: ₹{rental.deposit_amount.toLocaleString('en-IN')}
                           </div>
+                          {rental.brokerage_amount > 0 && (
+                            <div className="text-[11px] font-semibold text-emerald-700">
+                              Brokerage: ₹{rental.brokerage_amount.toLocaleString('en-IN')}{' '}
+                              <span className="text-slate-500 font-normal">
+                                (
+                                {rental.brokerage_type === 'months'
+                                  ? `${rental.brokerage_months ?? 1} mo rent`
+                                  : `${rental.brokerage_percentage ?? 0}%`}
+                                )
+                              </span>
+                            </div>
+                          )}
                           <div className="text-[11px] text-slate-400">
                             Due day: {rental.rent_due_day}th of month
                           </div>

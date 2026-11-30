@@ -84,8 +84,8 @@ export function PropertyModal({
   property,
   employees,
 }: PropertyModalProps) {
-  const { role } = useAuth();
-  const isOwner = role === 'super_admin' || role === 'admin';
+  const { isSuperAdmin, canModule } = useAuth();
+  const isOwner = isSuperAdmin || canModule('properties', 'edit');
   const isEditing = !!property;
 
   const [formData, setFormData] = useState({

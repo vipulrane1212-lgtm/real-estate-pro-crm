@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import { canAccessModule, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { DocumentRecord } from '@/lib/supabase/types';
 import fs from 'fs/promises';
@@ -17,10 +17,10 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Deletion allowed ONLY for administrators
-    if (!auth.isAdmin) {
+    // Deletion allowed ONLY for Owner or users granted documents.delete
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'documents', 'delete')) {
       return NextResponse.json(
-        { error: 'Forbidden: Only administrators can delete documents' },
+        { error: 'Forbidden: Only Owner or permitted managers can delete documents' },
         { status: 403 }
       );
     }

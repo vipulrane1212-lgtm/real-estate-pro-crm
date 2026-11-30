@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 
@@ -29,7 +33,9 @@ export async function PATCH(
     const existing = existingRows[0];
 
     // Check permissions
-    if (!auth.isAdmin && existing.assigned_to !== auth.employeeId) {
+    const canManageTeamFollowUps =
+      auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canManageTeamFollowUps && existing.assigned_to !== auth.employeeId) {
       return NextResponse.json(
         { error: 'Forbidden: You can only update follow-ups assigned to you' },
         { status: 403 }
@@ -141,8 +147,8 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!auth.isAdmin) {
-      return NextResponse.json({ error: 'Forbidden: Admin only' }, { status: 403 });
+    if (!auth.isSuperAdmin && !canAccessModule(auth, 'follow_ups', 'delete')) {
+      return NextResponse.json({ error: 'Forbidden: Owner or follow-up delete permission required' }, { status: 403 });
     }
 
     await query('DELETE FROM public.follow_ups WHERE id = $1', [id]);

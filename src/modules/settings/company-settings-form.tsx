@@ -20,7 +20,8 @@ import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/ca
 import { useAuth } from '@/modules/auth/auth-context';
 
 export function CompanySettingsForm() {
-  const { isAdmin } = useAuth();
+  const { isSuperAdmin } = useAuth();
+  const isOwner = isSuperAdmin;
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [formData, setFormData] = useState({
     companyName: 'Diksha Real Estate',
@@ -110,7 +111,7 @@ export function CompanySettingsForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isOwner) return;
 
     try {
       setIsSaving(true);
@@ -162,11 +163,11 @@ export function CompanySettingsForm() {
         </p>
       </div>
 
-      {!isAdmin && (
+      {!isOwner && (
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-xs font-medium text-amber-900">
           <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
           <span>
-            You are viewing this page in read-only mode. Only Administrators have permission to modify company profile details.
+            You are viewing this page in read-only mode. Only the Owner has permission to modify company profile details.
           </span>
         </div>
       )}
@@ -208,7 +209,7 @@ export function CompanySettingsForm() {
               <input
                 type="text"
                 required
-                disabled={!isAdmin}
+                disabled={!isOwner}
                 value={formData.companyName}
                 onChange={e => setFormData({ ...formData, companyName: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -235,7 +236,7 @@ export function CompanySettingsForm() {
                   )}
                 </div>
 
-                {isAdmin && (
+                {isOwner && (
                   <div className="flex-1">
                     <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer">
                       <Upload className="h-3.5 w-3.5 text-slate-500" />
@@ -280,7 +281,7 @@ export function CompanySettingsForm() {
                 </div>
                 <input
                   type="tel"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={formData.phone}
                   onChange={e => setFormData({ ...formData, phone: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -299,7 +300,7 @@ export function CompanySettingsForm() {
                 </div>
                 <input
                   type="tel"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={formData.whatsappNumber}
                   onChange={e => setFormData({ ...formData, whatsappNumber: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -318,7 +319,7 @@ export function CompanySettingsForm() {
                 </div>
                 <input
                   type="email"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={formData.email}
                   onChange={e => setFormData({ ...formData, email: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -337,7 +338,7 @@ export function CompanySettingsForm() {
                 </div>
                 <input
                   type="url"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={formData.website}
                   onChange={e => setFormData({ ...formData, website: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -357,7 +358,7 @@ export function CompanySettingsForm() {
               </div>
               <textarea
                 rows={3}
-                disabled={!isAdmin}
+                disabled={!isOwner}
                 value={formData.address}
                 onChange={e => setFormData({ ...formData, address: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden disabled:bg-slate-50 disabled:text-slate-500"
@@ -367,7 +368,7 @@ export function CompanySettingsForm() {
           </div>
         </Card>
 
-        {isAdmin && (
+        {isOwner && (
           <div className="flex justify-end gap-3 pt-2">
             <Button
               type="submit"

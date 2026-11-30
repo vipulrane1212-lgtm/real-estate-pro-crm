@@ -8,6 +8,8 @@ import {
   RefreshCw,
   CheckCircle2,
   Sliders,
+  Info,
+  X,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,6 +48,8 @@ export function SalaryIncentiveSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [showGlobalInfo, setShowGlobalInfo] = useState(false);
+  const [showTableInfo, setShowTableInfo] = useState(false);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -165,7 +169,7 @@ export function SalaryIncentiveSettings() {
   if (isLoading) {
     return (
       <div className="p-8 text-center text-sm text-slate-500">
-        Loading Main Admin salary & threshold controls...
+        Loading Owner salary & threshold controls...
       </div>
     );
   }
@@ -184,10 +188,10 @@ export function SalaryIncentiveSettings() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-slate-900">
-              Main Admin Salary &amp; Incentive Threshold Controls
+              Owner Salary &amp; Incentive Threshold Controls
             </h2>
             <Badge variant="gold" className="text-[10px]">
-              Super Admin Only
+              Owner Only
             </Badge>
           </div>
           <p className="mt-1 text-sm text-slate-500">
@@ -223,10 +227,63 @@ export function SalaryIncentiveSettings() {
       {/* Global Cycle & Business Rules */}
       {settings && (
         <Card className="p-5">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Sliders className="h-4 w-4 text-amber-600" />
-            Global Payroll Engine Policy
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Sliders className="h-4 w-4 text-amber-600" />
+              <span>Global Payroll Engine Policy</span>
+              <button
+                type="button"
+                onClick={() => setShowGlobalInfo((prev) => !prev)}
+                aria-label="Explain Global Payroll Engine Policy"
+                title="Click for Global Payroll Policy Information"
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  showGlobalInfo
+                    ? 'border-amber-500 bg-amber-100 text-amber-900'
+                    : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-amber-50 hover:border-amber-400'
+                }`}
+              >
+                <span aria-hidden="true">ℹ️</span>
+                <Info className="h-3 w-3 text-amber-700" />
+                <span>Info</span>
+              </button>
+            </div>
           </div>
+
+          {showGlobalInfo && (
+            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-xs text-slate-800 shadow-xs space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <Info className="h-4 w-4 text-amber-700 shrink-0" />
+                  <span>How Global Payroll Engine Policy Works</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGlobalInfo(false)}
+                  className="rounded p-0.5 text-slate-500 hover:bg-amber-200/60 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg bg-white p-3 border border-amber-200/80">
+                  <p className="font-bold text-slate-900">1. What Counts as &ldquo;Business&rdquo;</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    • <strong>Closed Brokerage &amp; Rental Commission (Recommended):</strong> Automatically counts agency brokerage earned from all{' '}
+                    <code>closed_won</code> deals + active rental agreements (either % or Months of Rent) plus any Owner manual entries.<br />
+                    • <strong>Collected / Paid Brokerage Receipts Only:</strong> Credits business only after brokerage payments are recorded as collected.
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white p-3 border border-amber-200/80">
+                  <p className="font-bold text-slate-900">2. Monthly Closing Day (Feb auto 28/29)</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    • On the selected closing day (default <strong>30th</strong>; automatically <strong>28th or 29th</strong> in February), final Fixed Salary + Earned Incentive are locked and saved into <strong>6+ Months History</strong>.<br />
+                    • On the <strong>1st of the next month</strong>, every employee&apos;s current business &amp; incentive counter resets automatically to <strong>₹0</strong> while old months stay permanently archived.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">
@@ -280,16 +337,132 @@ export function SalaryIncentiveSettings() {
 
       {/* Per-Employee Compensation & Threshold Table */}
       <Card className="overflow-hidden p-0">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <IndianRupee className="h-4 w-4 text-amber-600" />
-              Per-Employee Salary, Threshold &amp; Block Controls
-            </h3>
-            <p className="text-xs text-slate-500">
-              Completed Blocks mode pays ONLY per full completed block (e.g. 3% per full ₹1L or ₹2L after exemption).
-            </p>
+        <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">
+                <IndianRupee className="h-4 w-4 text-amber-600" />
+                <span>Per-Employee Salary, Threshold &amp; Block Controls</span>
+                <button
+                  type="button"
+                  onClick={() => setShowTableInfo((prev) => !prev)}
+                  aria-label="Explain Per-Employee Salary and Block Controls"
+                  title="Click for Column Guide & Examples"
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    showTableInfo
+                      ? 'border-amber-500 bg-amber-100 text-amber-900'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-amber-50 hover:border-amber-400'
+                  }`}
+                >
+                  <span aria-hidden="true">ℹ️</span>
+                  <Info className="h-3 w-3 text-amber-700" />
+                  <span>Info &amp; Examples</span>
+                </button>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Completed Blocks mode pays ONLY per full completed block (e.g. 3% per full ₹1L or ₹2L after exemption).
+              </p>
+            </div>
           </div>
+
+          {showTableInfo && (
+            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-xs text-slate-800 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <Info className="h-4 w-4 text-amber-700 shrink-0" />
+                  <span>Complete Column &amp; Formula Guide</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTableInfo(false)}
+                  className="rounded p-0.5 text-slate-500 hover:bg-amber-200/60 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 text-[11px]">
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Staff Member &amp; Active:</strong> Staff profile + checkbox to include/exclude them in monthly auto-payroll.
+                </div>
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Preset &amp; Fixed (₹):</strong> Choose <em>Management</em> (₹20k), <em>Field Staff</em> (₹10k–₹15k), or <em>Custom</em>, and edit exact base monthly salary.
+                </div>
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Scope:</strong> <em>Company Total</em> uses all agency brokerage combined; <em>Own</em> uses only deals/rentals closed by that person.
+                </div>
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Mode:</strong> <em>Blocks (Step)</em> pays only for each <strong>100% completed</strong> block (no partial payout); <em>% Threshold</em> (Continuous) pays % on every ₹ above Exempt.
+                </div>
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Exempt (₹) &amp; Block (₹):</strong> Target free zone with ₹0 incentive (e.g. ₹1,00,000 or ₹50,000), plus milestone step size (e.g. ₹1,00,000 or ₹2,00,000).
+                </div>
+                <div className="rounded-lg bg-white p-2.5 border border-amber-200/70">
+                  <strong>Rate (%) &amp; Formula Preview:</strong> Commission % applied after Exempt threshold and instant live preview of payout math.
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-amber-200 bg-white overflow-hidden">
+                <div className="bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-amber-300">
+                  Live Configuration Examples
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-1.5">Staff Member</th>
+                        <th className="px-2 py-1.5">Fixed (₹)</th>
+                        <th className="px-2 py-1.5">Scope</th>
+                        <th className="px-2 py-1.5">Mode</th>
+                        <th className="px-2 py-1.5">Exempt (₹)</th>
+                        <th className="px-2 py-1.5">Block (₹)</th>
+                        <th className="px-2 py-1.5">Rate (%)</th>
+                        <th className="px-3 py-1.5">Formula Preview &amp; Example</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      <tr>
+                        <td className="px-3 py-2">
+                          <div className="font-bold text-slate-900">Priyanka</div>
+                          <div className="text-[10px] text-slate-500">Management</div>
+                        </td>
+                        <td className="px-2 py-2 font-semibold">₹20,000</td>
+                        <td className="px-2 py-2">Company</td>
+                        <td className="px-2 py-2">Blocks (Step)</td>
+                        <td className="px-2 py-2">₹1,00,000</td>
+                        <td className="px-2 py-2">₹1,00,000</td>
+                        <td className="px-2 py-2 font-bold">3%</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          <strong>First ₹1,00,000 → ₹0; then 3% (₹3,000) per complete ₹1,00,000 block.</strong>
+                          <span className="block text-[10px] text-amber-800">
+                            Ex: At ₹2,60,000 company business = 1 complete block = ₹3,000 incentive (₹40k more needed for 2nd block).
+                          </span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2">
+                          <div className="font-bold text-slate-900">Rohan Sharma</div>
+                          <div className="text-[10px] text-slate-500">Senior Sales Executive</div>
+                        </td>
+                        <td className="px-2 py-2 font-semibold">₹12,000</td>
+                        <td className="px-2 py-2">Own</td>
+                        <td className="px-2 py-2">% Threshold</td>
+                        <td className="px-2 py-2">₹50,000</td>
+                        <td className="px-2 py-2 text-slate-400">Continuous</td>
+                        <td className="px-2 py-2 font-bold">10%</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          <strong>First ₹50,000 → ₹0; then 10% on excess.</strong>
+                          <span className="block text-[10px] text-emerald-700">
+                            Ex: At ₹1,50,000 own closed business = 10% of ₹1,00,000 excess = ₹10,000 incentive.
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto">

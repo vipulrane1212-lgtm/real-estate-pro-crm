@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canAccessModule,
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import * as XLSX from 'xlsx';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -18,6 +23,15 @@ export async function GET(request: Request) {
     const employeeId = searchParams.get('employee_id');
     const format = searchParams.get('format') || 'json';
 
+    const canSeeTeamAttendance =
+      auth.isSuperAdmin ||
+      canUsePrivilege(auth, 'view_team_analytics') ||
+      canAccessModule(auth, 'attendance', 'edit');
+
+    if ((format === 'xlsx' || format === 'excel') && !auth.isSuperAdmin && !canUsePrivilege(auth, 'export_reports_excel')) {
+      return forbiddenResponse('Forbidden: Attendance Excel export is restricted by Owner.');
+    }
+
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -27,16 +41,19 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based visibility
-    if (!auth.isAdmin) {
+    // Strict permission isolation
+    if (!canSeeTeamAttendance) {
       if (!auth.employeeId) {
-        return NextResponse.json({ report: [] });
+        return NextResponse.json({ month, summary: [], logs: [] });
       }
       params.push(auth.employeeId);
       conditions.push(`a.employee_id = $${params.length}`);
-    } else if (employeeId && employeeId !== 'all') {
-      params.push(employeeId);
-      conditions.push(`a.employee_id = $${params.length}`);
+    } else {
+      conditions.push(`p.role != 'super_admin'`);
+      if (employeeId && employeeId !== 'all') {
+        params.push(employeeId);
+        conditions.push(`a.employee_id = $${params.length}`);
+      }
     }
 
     params.push(`${month}-01`);

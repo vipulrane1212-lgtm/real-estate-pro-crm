@@ -214,19 +214,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Valid positive amount in INR is required' }, { status: 400 });
     }
 
+    const canManageCompanyExpenses =
+      auth.isSuperAdmin || canAccessModule(auth, 'accounts', 'edit');
     let targetEmployeeId = auth.employeeId;
-    if (auth.isAdmin && employee_id) {
+    if (canManageCompanyExpenses && employee_id) {
       targetEmployeeId = employee_id;
-    }
-    if (!targetEmployeeId && auth.isAdmin) {
-      const fallbackEmp = await query<{ id: string }>(
-        'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
-      );
-      targetEmployeeId = fallbackEmp[0]?.id || null;
     }
 
     const finalDate = expense_date || new Date().toISOString().split('T')[0];
-    const approvedBy = auth.isAdmin ? auth.userId : null;
+    const approvedBy = canManageCompanyExpenses ? auth.userId : null;
 
     const sql = `
       INSERT INTO public.expenses (

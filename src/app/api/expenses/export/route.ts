@@ -27,7 +27,8 @@ export async function GET(request: Request) {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
-    if (!auth.isAdmin) {
+    const canSeeAllExpenses = auth.isSuperAdmin || canAccessModule(auth, 'accounts', 'edit');
+    if (!canSeeAllExpenses) {
       if (!auth.employeeId) {
         return NextResponse.json({ error: 'No employee assignment' }, { status: 403 });
       }

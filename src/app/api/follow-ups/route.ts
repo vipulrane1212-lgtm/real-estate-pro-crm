@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -158,17 +162,23 @@ export async function POST(request: Request) {
     }
 
     const lead = leadRows[0];
+    const canViewAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canViewAllLeads && lead.assigned_to !== auth.employeeId) {
+      return forbiddenResponse('Forbidden: You can only schedule follow-ups for your own assigned leads.');
+    }
 
-    // Determine assigned employee
-    let targetEmployeeId = assignedTo;
+    // Determine assigned employee (cross-employee assignment restricted to Owner / reassign_leads)
+    const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
+    let targetEmployeeId = canReassign ? assignedTo : auth.employeeId;
     if (!targetEmployeeId) {
       targetEmployeeId = lead.assigned_to || auth.employeeId;
     }
 
     if (!targetEmployeeId) {
-      // Pick first employee or self
-      const firstEmp = await query<{ id: string }>('SELECT id FROM public.employees LIMIT 1');
-      targetEmployeeId = firstEmp[0]?.id;
+      return NextResponse.json(
+        { error: 'Please select a staff member or assign the lead first' },
+        { status: 400 }
+      );
     }
 
     // Insert follow_up

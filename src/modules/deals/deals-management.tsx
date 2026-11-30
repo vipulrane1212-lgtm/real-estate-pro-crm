@@ -75,7 +75,7 @@ export function DealsManagement() {
       }
       if (authRes.ok) {
         const ad = await authRes.json();
-        setIsAdmin(ad.role === 'admin' || ad.role === 'super_admin');
+        setIsAdmin(Boolean(ad.isSuperAdmin || ad.permissions?.special?.edit_deals_brokerage));
       }
       if (leadsRes.ok) {
         const ld = await leadsRes.json();
@@ -414,7 +414,7 @@ export function DealsManagement() {
                           {formatCurrencyINR(d.commission_amount)}
                         </td>
                         <td className="px-3 py-3 text-slate-700">
-                          {d.employee?.profile?.full_name || 'Agent'}
+                          {d.employee?.profile?.full_name || 'Owner (Direct)'}
                         </td>
                         <td className="px-3 py-3 text-slate-600">
                           {new Date(d.closed_date || d.deal_date).toLocaleDateString('en-IN', {
@@ -482,11 +482,17 @@ export function DealsManagement() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h4 className="text-sm font-bold text-slate-900 truncate">
-                          {b.deal?.property?.title || `Deal #${b.deal_id?.slice(0, 8)}`}
+                          {b.deal?.property?.title ||
+                            b.rental?.property?.title ||
+                            (b.rental_id ? `Rental #${b.rental_id.slice(0, 8)}` : `Deal #${b.deal_id?.slice(0, 8) || b.id.slice(0, 6)}`)}
                         </h4>
                         <p className="text-xs text-slate-500 truncate">
-                          {b.agent?.profile?.full_name || 'Agent'}
-                          {b.deal?.lead?.full_name ? ` • Client: ${b.deal.lead.full_name}` : ''}
+                          {b.agent?.profile?.full_name || 'Owner (Direct)'}
+                          {b.deal?.lead?.full_name
+                            ? ` • Client: ${b.deal.lead.full_name}`
+                            : b.rental?.tenant_name
+                            ? ` • Tenant: ${b.rental.tenant_name}`
+                            : ''}
                         </p>
                       </div>
                       <span
@@ -563,15 +569,30 @@ export function DealsManagement() {
                                 {b.deal.property.title}
                               </span>
                               <span className="text-[10px] text-slate-400">
-                                Client: {b.deal.lead?.full_name || 'Client'}
+                                Deal Client: {b.deal.lead?.full_name || 'Client'}
                               </span>
                             </div>
+                          ) : b.rental?.property?.title ? (
+                            <div>
+                              <span className="font-semibold text-slate-900 block truncate max-w-xs">
+                                {b.rental.property.title}
+                              </span>
+                              <span className="text-[10px] text-emerald-700 font-sans font-semibold">
+                                Rental #RNT-{b.rental.rental_number} • Tenant: {b.rental.tenant_name} (
+                                {b.brokerage_type === 'months'
+                                  ? `${b.brokerage_months ?? 1} Mo Rent`
+                                  : `${b.brokerage_percentage ?? 0}%`}
+                                )
+                              </span>
+                            </div>
+                          ) : b.rental_id ? (
+                            `Rental #${b.rental_id.slice(0, 8)}`
                           ) : (
-                            `Deal #${b.deal_id?.slice(0, 8)}`
+                            `Deal #${b.deal_id?.slice(0, 8) || b.id.slice(0, 6)}`
                           )}
                         </td>
                         <td className="px-3 py-3 font-semibold text-slate-900">
-                          {b.agent?.profile?.full_name || 'Agent'}
+                          {b.agent?.profile?.full_name || 'Owner (Direct)'}
                         </td>
                         <td className="px-3 py-3 font-bold text-slate-900">
                           {formatCurrencyINR(b.total_brokerage)}

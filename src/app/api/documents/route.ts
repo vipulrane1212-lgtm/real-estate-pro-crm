@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth/api-auth';
+import {
+  canUsePrivilege,
+  forbiddenResponse,
+  getAuthContext,
+} from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { DocumentRecord } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
@@ -30,8 +34,9 @@ export async function GET(request: Request) {
       conditions.push(demoCond);
     }
 
-    // Role-based visibility
-    if (!auth.isAdmin) {
+    // Strict isolation: only Owner or view_all_leads sees peer documents
+    const canSeeAllDocs = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canSeeAllDocs) {
       if (!auth.employeeId) {
         return NextResponse.json({ documents: [] });
       }
@@ -160,6 +165,32 @@ export async function POST(request: Request) {
     }
     if (!file_url || !file_url.trim()) {
       return NextResponse.json({ error: 'File URL is required' }, { status: 400 });
+    }
+
+    const canAccessAllDocs = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    if (!canAccessAllDocs && lead_id) {
+      const leadCheck = await query<{ assigned_to: string | null }>(
+        'SELECT assigned_to FROM public.leads WHERE id = $1 LIMIT 1',
+        [lead_id]
+      );
+      if (leadCheck.length === 0) {
+        return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+      }
+      if (leadCheck[0].assigned_to !== auth.employeeId) {
+        return forbiddenResponse('Forbidden: Cannot attach documents to another employee lead.');
+      }
+    }
+    if (!canAccessAllDocs && deal_id) {
+      const dealCheck = await query<{ employee_id: string | null }>(
+        'SELECT employee_id FROM public.deals WHERE id = $1 LIMIT 1',
+        [deal_id]
+      );
+      if (dealCheck.length === 0) {
+        return NextResponse.json({ error: 'Deal not found' }, { status: 404 });
+      }
+      if (dealCheck[0].employee_id !== auth.employeeId) {
+        return forbiddenResponse('Forbidden: Cannot attach documents to another employee deal.');
+      }
     }
 
     const sql = `
