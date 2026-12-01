@@ -80,7 +80,93 @@ export function getRecentMonthList(currentMonthYear: string, count = 6): string[
   return months;
 }
 
+let payrollSchemaChecked = false;
+
+async function ensurePayrollStructuresMigrated(): Promise<void> {
+  if (payrollSchemaChecked) return;
+  try {
+    const colCheck = await query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'payroll_settings'
+         AND column_name = 'field_option_b_fixed_salary'
+       LIMIT 1`
+    );
+
+    if (colCheck.length === 0) {
+      await query(`
+        ALTER TABLE public.employees DROP CONSTRAINT IF EXISTS chk_employees_comp_tier;
+        ALTER TABLE public.employees ADD CONSTRAINT chk_employees_comp_tier
+          CHECK (compensation_tier IN ('management', 'field_staff', 'field_option_a', 'field_option_b', 'only_incentive', 'custom'));
+
+        ALTER TABLE public.employees
+          ALTER COLUMN compensation_tier SET DEFAULT 'field_option_a',
+          ALTER COLUMN fixed_salary SET DEFAULT 10000,
+          ALTER COLUMN incentive_threshold SET DEFAULT 50000,
+          ALTER COLUMN incentive_block_size SET DEFAULT 0,
+          ALTER COLUMN incentive_percentage SET DEFAULT 10.00;
+
+        ALTER TABLE public.payroll_settings
+          ADD COLUMN IF NOT EXISTS field_option_b_fixed_salary NUMERIC(12, 2) NOT NULL DEFAULT 15000,
+          ADD COLUMN IF NOT EXISTS field_option_b_threshold NUMERIC(14, 2) NOT NULL DEFAULT 100000,
+          ADD COLUMN IF NOT EXISTS field_option_b_percentage NUMERIC(5, 2) NOT NULL DEFAULT 10.00,
+          ADD COLUMN IF NOT EXISTS only_incentive_percentage NUMERIC(5, 2) NOT NULL DEFAULT 25.00;
+
+        ALTER TABLE public.payroll_settings
+          ALTER COLUMN business_source SET DEFAULT 'paid_brokerage',
+          ALTER COLUMN management_default_fixed_salary SET DEFAULT 20000,
+          ALTER COLUMN management_default_threshold SET DEFAULT 200000,
+          ALTER COLUMN management_default_block_size SET DEFAULT 0,
+          ALTER COLUMN management_default_percentage SET DEFAULT 2.00,
+          ALTER COLUMN management_default_block_reward SET DEFAULT 0,
+          ALTER COLUMN management_default_mode SET DEFAULT 'percentage_above_threshold',
+          ALTER COLUMN field_default_fixed_salary SET DEFAULT 10000,
+          ALTER COLUMN field_default_threshold SET DEFAULT 50000,
+          ALTER COLUMN field_fixed_incentive_percentage SET DEFAULT 10.00;
+
+        UPDATE public.payroll_settings
+        SET
+          business_source = 'paid_brokerage',
+          management_default_fixed_salary = 20000,
+          management_default_threshold = 200000,
+          management_default_block_size = 0,
+          management_default_percentage = 2.00,
+          management_default_block_reward = 0,
+          management_default_mode = 'percentage_above_threshold',
+          field_default_fixed_salary = 10000,
+          field_default_threshold = 50000,
+          field_fixed_incentive_percentage = 10.00,
+          field_option_b_fixed_salary = 15000,
+          field_option_b_threshold = 100000,
+          field_option_b_percentage = 10.00,
+          only_incentive_percentage = 25.00,
+          updated_at = now();
+
+        UPDATE public.employees e
+        SET
+          compensation_tier = 'management',
+          fixed_salary = 20000,
+          incentive_scope = 'company',
+          incentive_mode = 'percentage_above_threshold',
+          incentive_threshold = 200000,
+          incentive_block_size = 0,
+          incentive_percentage = 2.00,
+          incentive_block_reward = NULL,
+          updated_at = now()
+        FROM auth.users u
+        WHERE e.user_id = u.id
+          AND (u.email = 'priyanka@diksharealestate.com' OR e.compensation_tier = 'management');
+      `);
+    }
+    payrollSchemaChecked = true;
+  } catch (err) {
+    console.warn('Auto payroll schema upgrade check skipped:', err);
+  }
+}
+
 export async function getPayrollSettings(): Promise<PayrollSettings> {
+  await ensurePayrollStructuresMigrated();
   const rows = await query<PayrollSettings>(
     `SELECT * FROM public.payroll_settings ORDER BY created_at ASC LIMIT 1`
   );
@@ -91,30 +177,38 @@ export async function getPayrollSettings(): Promise<PayrollSettings> {
       closing_day: Number(s.closing_day || 30),
       reset_day: Number(s.reset_day || 1),
       management_default_fixed_salary: Number(s.management_default_fixed_salary ?? 20000),
-      management_default_threshold: Number(s.management_default_threshold ?? 100000),
-      management_default_block_size: Number(s.management_default_block_size ?? 100000),
-      management_default_percentage: Number(s.management_default_percentage ?? 3),
-      management_default_block_reward: Number(s.management_default_block_reward ?? 3000),
-      field_default_fixed_salary: Number(s.field_default_fixed_salary ?? 12000),
+      management_default_threshold: Number(s.management_default_threshold ?? 200000),
+      management_default_block_size: Number(s.management_default_block_size ?? 0),
+      management_default_percentage: Number(s.management_default_percentage ?? 2),
+      management_default_block_reward: Number(s.management_default_block_reward ?? 0),
+      field_default_fixed_salary: Number(s.field_default_fixed_salary ?? 10000),
       field_default_threshold: Number(s.field_default_threshold ?? 50000),
       field_fixed_incentive_percentage: Number(s.field_fixed_incentive_percentage ?? 10),
+      field_option_b_fixed_salary: Number(s.field_option_b_fixed_salary ?? 15000),
+      field_option_b_threshold: Number(s.field_option_b_threshold ?? 100000),
+      field_option_b_percentage: Number(s.field_option_b_percentage ?? 10),
+      only_incentive_percentage: Number(s.only_incentive_percentage ?? 25),
     };
   }
 
   return {
     id: 'default',
-    business_source: 'closed_brokerage',
+    business_source: 'paid_brokerage',
     closing_day: 30,
     reset_day: 1,
     management_default_fixed_salary: 20000,
-    management_default_threshold: 100000,
-    management_default_block_size: 100000,
-    management_default_percentage: 3,
-    management_default_block_reward: 3000,
-    management_default_mode: 'completed_blocks',
-    field_default_fixed_salary: 12000,
+    management_default_threshold: 200000,
+    management_default_block_size: 0,
+    management_default_percentage: 2,
+    management_default_block_reward: 0,
+    management_default_mode: 'percentage_above_threshold',
+    field_default_fixed_salary: 10000,
     field_default_threshold: 50000,
     field_fixed_incentive_percentage: 10,
+    field_option_b_fixed_salary: 15000,
+    field_option_b_threshold: 100000,
+    field_option_b_percentage: 10,
+    only_incentive_percentage: 25,
     updated_at: new Date().toISOString(),
   };
 }
@@ -149,13 +243,23 @@ export async function aggregateMonthBusiness(
     const paidRows = await query<{
       agent_id: string | null;
       paid_amt: string;
+      deal_cnt: string;
+      rental_cnt: string;
+      deal_val: string;
     }>(
       `SELECT
          b.agent_id,
-         COALESCE(SUM(b.paid_brokerage), 0)::text AS paid_amt
+         COALESCE(SUM(b.paid_brokerage), 0)::text AS paid_amt,
+         COUNT(*) FILTER (WHERE b.deal_id IS NOT NULL)::text AS deal_cnt,
+         COUNT(*) FILTER (WHERE b.rental_id IS NOT NULL)::text AS rental_cnt,
+         COALESCE(SUM(CASE WHEN b.deal_id IS NOT NULL THEN COALESCE(d.deal_value, 0) ELSE 0 END), 0)::text AS deal_val
        FROM public.brokerage b
+       LEFT JOIN public.deals d ON b.deal_id = d.id
        WHERE b.paid_brokerage > 0
-         AND TO_CHAR(COALESCE(b.payment_date::timestamptz, b.updated_at, b.created_at) AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') = $1
+         AND COALESCE(
+           TO_CHAR(b.payment_date, 'YYYY-MM'),
+           TO_CHAR((COALESCE(b.updated_at, b.created_at) AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM')
+         ) = $1
          ${demoFilter('b')}
        GROUP BY b.agent_id`,
       [monthYear]
@@ -164,21 +268,13 @@ export async function aggregateMonthBusiness(
     for (const r of paidRows) {
       const amt = Math.round(Number(r.paid_amt) || 0);
       totalCompanyBusiness += amt;
+      closedDealsCount += parseInt(r.deal_cnt || '0', 10);
+      rentalsCount += parseInt(r.rental_cnt || '0', 10);
+      totalDealValue += Math.round(Number(r.deal_val || 0));
       if (r.agent_id) {
         byEmployeeBusiness[r.agent_id] = (byEmployeeBusiness[r.agent_id] || 0) + amt;
       }
     }
-
-    const dealMeta = await query<{ deal_val: string; cnt: string }>(
-      `SELECT COALESCE(SUM(d.deal_value), 0)::text AS deal_val, COUNT(*)::text AS cnt
-       FROM public.deals d
-       WHERE d.status = 'closed_won'
-         AND TO_CHAR(COALESCE(d.closed_date, d.deal_date, (d.created_at AT TIME ZONE 'Asia/Kolkata')::date), 'YYYY-MM') = $1
-         ${demoFilter('d')}`,
-      [monthYear]
-    );
-    totalDealValue = Math.round(Number(dealMeta[0]?.deal_val || 0));
-    closedDealsCount = parseInt(dealMeta[0]?.cnt || '0', 10);
   } else {
     // Default: Closed Deals commission + Active Rentals brokerage
     const dealRows = await query<{

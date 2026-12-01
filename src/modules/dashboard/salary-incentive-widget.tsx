@@ -15,6 +15,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { MonthlySalaryRecord } from '@/lib/supabase/types';
+import { getCompensationTierLabel } from '@/lib/payroll/incentive-calculator';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 
 interface PayrollSummaryResponse {
@@ -118,7 +119,13 @@ export function SalaryIncentiveWidget() {
             </span>
           </div>
           <p className="text-xs text-slate-300">
-            Resets automatically to ₹0 incentive on the 1st of every month • 6+ Months History preserved
+            Basis:{' '}
+            <strong className="text-white">
+              {data.businessSource === 'paid_brokerage'
+                ? 'Net Brokerage Received'
+                : 'Closed Deals & Rentals Brokerage'}
+            </strong>{' '}
+            &bull; Auto ₹0 reset on 1st of every month &bull; 6+ Months History preserved
           </p>
         </div>
 
@@ -186,7 +193,7 @@ export function SalaryIncentiveWidget() {
                 <div className="text-[11px] text-slate-500">
                   {rec.designation} •{' '}
                   <span className="font-semibold text-amber-700 uppercase">
-                    {rec.compensation_tier === 'management' ? 'Management' : 'Field'}
+                    {getCompensationTierLabel(rec.compensation_tier)}
                   </span>
                 </div>
               </div>
@@ -245,22 +252,28 @@ export function SalaryIncentiveWidget() {
           <tbody className="divide-y divide-slate-100 bg-white">
             {data.records.map((rec) => {
               const scopeLabel =
-                rec.incentive_scope === 'company' ? 'Company Business' : 'Personal Business';
+                rec.incentive_scope === 'company'
+                  ? 'Company Net Brokerage'
+                  : data.businessSource === 'paid_brokerage'
+                  ? 'Own Net Received'
+                  : 'Own Closed Business';
               const isBlocks = rec.incentive_mode === 'completed_blocks';
 
               return (
                 <tr key={rec.employee_id} className="hover:bg-slate-50/60 transition-colors">
                   <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-sm text-slate-900">{rec.employee_name}</span>
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           rec.compensation_tier === 'management'
                             ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : rec.compensation_tier === 'only_incentive'
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {rec.designation}
+                        {getCompensationTierLabel(rec.compensation_tier)}
                       </span>
                     </div>
                     <div className="mt-1 text-[11px] text-slate-500">
@@ -269,9 +282,15 @@ export function SalaryIncentiveWidget() {
                   </td>
 
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
-                      {formatINR(rec.fixed_salary)}
-                    </span>
+                    {rec.fixed_salary === 0 ? (
+                      <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                        ₹0 (Only Incentive)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
+                        {formatINR(rec.fixed_salary)}
+                      </span>
+                    )}
                   </td>
 
                   <td className="px-4 py-3.5 min-w-[230px]">

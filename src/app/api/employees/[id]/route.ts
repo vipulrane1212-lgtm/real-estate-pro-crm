@@ -107,9 +107,9 @@ export async function PATCH(
         ? normalizePermissions(nextRole, permissions)
         : normalizePermissions(nextRole, emp.permissions);
 
-    const newCompTier = compensationTier ?? emp.compensation_tier ?? 'field_staff';
+    const newCompTier = compensationTier ?? emp.compensation_tier ?? 'field_option_a';
     const newFixedSalary =
-      fixedSalary !== undefined ? Math.max(0, Number(fixedSalary)) : Number(emp.fixed_salary ?? 12000);
+      fixedSalary !== undefined ? Math.max(0, Number(fixedSalary)) : Number(emp.fixed_salary ?? 10000);
     const newScope = incentiveScope ?? emp.incentive_scope ?? 'individual';
     const newMode = incentiveMode ?? emp.incentive_mode ?? 'percentage_above_threshold';
     const newThreshold =
@@ -119,7 +119,7 @@ export async function PATCH(
     const newBlockSize =
       incentiveBlockSize !== undefined
         ? Math.max(0, Number(incentiveBlockSize))
-        : Number(emp.incentive_block_size ?? 100000);
+        : Number(emp.incentive_block_size ?? 0);
     const newPercentage =
       incentivePercentage !== undefined
         ? Math.max(0, Number(incentivePercentage))

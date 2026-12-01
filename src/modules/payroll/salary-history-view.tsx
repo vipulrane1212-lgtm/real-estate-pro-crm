@@ -27,6 +27,7 @@ import {
   CompanyMonthlyBusiness,
   MonthlySalaryRecord,
 } from '@/lib/supabase/types';
+import { getCompensationTierLabel } from '@/lib/payroll/incentive-calculator';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 
 function formatINR(val: number | null | undefined): string {
@@ -56,6 +57,7 @@ export function SalaryHistoryView() {
     effectiveClosingDay: number;
     daysRemainingToClosing: number;
     isCurrentMonthFinalized: boolean;
+    businessSource?: 'closed_brokerage' | 'paid_brokerage';
     companySummary: {
       totalCompanyBusiness: number | null;
       closedDealsCount: number | null;
@@ -374,14 +376,19 @@ export function SalaryHistoryView() {
 
           {(isSuperAdmin || liveData.companySummary.totalCompanyBusiness !== null) && (
             <Card className="p-4 border-amber-200/80 bg-amber-50/30">
-              <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">
-                Company Brokerage Business
+              <div className="flex items-center justify-between gap-1">
+                <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+                  Company Brokerage Business
+                </div>
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                  {liveData.businessSource === 'paid_brokerage' ? 'Net Paid' : 'Closed'}
+                </span>
               </div>
               <div className="mt-2 text-2xl font-extrabold text-slate-900">
                 {formatINR(liveData.companySummary.totalCompanyBusiness)}
               </div>
               <p className="mt-1 text-xs text-slate-600">
-                {liveData.companySummary.closedDealsCount || 0} closed deals &bull;{' '}
+                {liveData.companySummary.closedDealsCount || 0} deals &bull;{' '}
                 {liveData.companySummary.rentalsCount || 0} rentals
               </p>
             </Card>
@@ -482,18 +489,31 @@ export function SalaryHistoryView() {
                   {liveData.records.map((rec) => (
                     <tr key={rec.employee_id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-3.5">
-                        <div className="font-bold text-sm text-slate-900">{rec.employee_name}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-sm text-slate-900">{rec.employee_name}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                            {getCompensationTierLabel(rec.compensation_tier)}
+                          </span>
+                        </div>
                         <div className="text-[11px] text-slate-500">{rec.designation}</div>
                       </td>
                       <td className="px-4 py-3.5 text-right font-bold text-slate-800">
-                        {formatINR(rec.fixed_salary)}
+                        {rec.fixed_salary === 0 ? (
+                          <span className="text-emerald-700 font-semibold">₹0 (Only Incentive)</span>
+                        ) : (
+                          formatINR(rec.fixed_salary)
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <div className="font-bold text-slate-900">
                           {formatINR(rec.applicable_business)}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          {rec.incentive_scope === 'company' ? 'Company Total' : 'Own Closed'}
+                          {rec.incentive_scope === 'company'
+                            ? 'Company Total'
+                            : liveData.businessSource === 'paid_brokerage'
+                            ? 'Own Net Received'
+                            : 'Own Closed'}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 max-w-xs">

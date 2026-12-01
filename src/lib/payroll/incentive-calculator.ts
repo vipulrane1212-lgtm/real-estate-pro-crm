@@ -1,4 +1,74 @@
-import { CompensationTier, IncentiveMode, IncentiveScope } from '@/lib/supabase/types';
+import {
+  CompensationTier,
+  IncentiveMode,
+  IncentiveScope,
+  PayrollSettings,
+} from '@/lib/supabase/types';
+
+export interface TierPresetValues {
+  compensationTier: CompensationTier;
+  fixedSalary: number;
+  incentiveScope: IncentiveScope;
+  incentiveMode: IncentiveMode;
+  incentiveThreshold: number;
+  incentiveBlockSize: number;
+  incentivePercentage: number;
+  incentiveBlockReward: number | null;
+}
+
+export function resolveTierPresetValues(
+  tier: CompensationTier,
+  settings?: Partial<PayrollSettings> | null
+): TierPresetValues {
+  switch (tier) {
+    case 'management':
+      return {
+        compensationTier: 'management',
+        fixedSalary: Number(settings?.management_default_fixed_salary ?? 20000),
+        incentiveScope: 'company',
+        incentiveMode: settings?.management_default_mode ?? 'percentage_above_threshold',
+        incentiveThreshold: Number(settings?.management_default_threshold ?? 200000),
+        incentiveBlockSize: Number(settings?.management_default_block_size ?? 0),
+        incentivePercentage: Number(settings?.management_default_percentage ?? 2),
+        incentiveBlockReward: null,
+      };
+    case 'field_option_b':
+      return {
+        compensationTier: 'field_option_b',
+        fixedSalary: Number(settings?.field_option_b_fixed_salary ?? 15000),
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: Number(settings?.field_option_b_threshold ?? 100000),
+        incentiveBlockSize: 0,
+        incentivePercentage: Number(settings?.field_option_b_percentage ?? 10),
+        incentiveBlockReward: null,
+      };
+    case 'only_incentive':
+      return {
+        compensationTier: 'only_incentive',
+        fixedSalary: 0,
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: 0,
+        incentiveBlockSize: 0,
+        incentivePercentage: Number(settings?.only_incentive_percentage ?? 25),
+        incentiveBlockReward: null,
+      };
+    case 'field_option_a':
+    case 'field_staff':
+    default:
+      return {
+        compensationTier: tier === 'field_staff' ? 'field_staff' : 'field_option_a',
+        fixedSalary: Number(settings?.field_default_fixed_salary ?? 10000),
+        incentiveScope: 'individual',
+        incentiveMode: 'percentage_above_threshold',
+        incentiveThreshold: Number(settings?.field_default_threshold ?? 50000),
+        incentiveBlockSize: 0,
+        incentivePercentage: Number(settings?.field_fixed_incentive_percentage ?? 10),
+        incentiveBlockReward: null,
+      };
+  }
+}
 
 export interface IncentiveRuleInput {
   compensationTier: CompensationTier;
@@ -29,6 +99,25 @@ export interface CompensationCalculationResult {
 
 function formatINRCompact(val: number): string {
   return `₹${Math.round(val).toLocaleString('en-IN')}`;
+}
+
+export function getCompensationTierLabel(tier?: CompensationTier | string | null): string {
+  switch (tier) {
+    case 'management':
+      return 'Management';
+    case 'field_option_a':
+      return 'Field Option A';
+    case 'field_option_b':
+      return 'Field Option B';
+    case 'only_incentive':
+      return 'Only Incentive';
+    case 'field_staff':
+      return 'Field Staff';
+    case 'custom':
+      return 'Custom Rule';
+    default:
+      return 'Field Staff';
+  }
 }
 
 /**
@@ -97,17 +186,22 @@ export function calculateEmployeeCompensation(
     };
   }
 
-  // Continuous percentage_above_threshold mode (Field Employees default)
+  // Continuous percentage_above_threshold mode (Default for all 3 structures)
   const incentiveAmount = Math.round((incentiveEligibleBusiness * percentage) / 100);
   const neededForNextMilestone =
     applicableBusiness < exemptThreshold ? exemptThreshold - applicableBusiness : 0;
 
   const nextMilestoneLabel =
-    neededForNextMilestone > 0
+    exemptThreshold === 0
+      ? `Active from ₹0: ${percentage}% on ${formatINRCompact(incentiveEligibleBusiness)} eligible`
+      : neededForNextMilestone > 0
       ? `${formatINRCompact(neededForNextMilestone)} more to unlock ${percentage}% incentive`
       : `Unlocked: ${percentage}% on ${formatINRCompact(incentiveEligibleBusiness)} eligible`;
 
-  const formulaDescription = `First ${formatINRCompact(exemptThreshold)} @ ₹0, then ${percentage}% on additional business`;
+  const formulaDescription =
+    exemptThreshold === 0
+      ? `No minimum target — fixed ${percentage}% on all net business`
+      : `First ${formatINRCompact(exemptThreshold)} @ ₹0, then ${percentage}% on additional business`;
 
   return {
     fixedSalary,

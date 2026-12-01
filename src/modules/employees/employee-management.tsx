@@ -28,9 +28,14 @@ import {
   EmployeePermissions,
   IncentiveMode,
   IncentiveScope,
+  PayrollSettings,
   SpecialPrivilegeKey,
   UserRole,
 } from '@/lib/supabase/types';
+import {
+  getCompensationTierLabel,
+  resolveTierPresetValues,
+} from '@/lib/payroll/incentive-calculator';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -86,8 +91,8 @@ export function EmployeeManagement() {
     designation: '',
     joiningDate: '',
     role: 'employee' as 'employee' | 'admin',
-    compensationTier: 'field_staff' as CompensationTier,
-    fixedSalary: 12000,
+    compensationTier: 'field_option_a' as CompensationTier,
+    fixedSalary: 10000,
     incentiveScope: 'individual' as IncentiveScope,
     incentiveMode: 'percentage_above_threshold' as IncentiveMode,
     incentiveThreshold: 50000,
@@ -99,15 +104,17 @@ export function EmployeeManagement() {
 
   // Edit compensation form state
   const [compForm, setCompForm] = useState({
-    compensationTier: 'field_staff' as CompensationTier,
-    fixedSalary: 12000,
+    compensationTier: 'field_option_a' as CompensationTier,
+    fixedSalary: 10000,
     incentiveScope: 'individual' as IncentiveScope,
     incentiveMode: 'percentage_above_threshold' as IncentiveMode,
     incentiveThreshold: 50000,
-    incentiveBlockSize: 100000,
+    incentiveBlockSize: 0,
     incentivePercentage: 10,
     includeInPayroll: true,
   });
+
+  const [payrollDefaults, setPayrollDefaults] = useState<Partial<PayrollSettings> | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -134,6 +141,14 @@ export function EmployeeManagement() {
         const perfJson = await perfRes.json();
         setPerfData(perfJson);
       }
+
+      if (isSuperAdmin) {
+        const payRes = await fetch('/api/payroll/settings');
+        if (payRes.ok) {
+          const payJson = await payRes.json();
+          setPayrollDefaults(payJson.settings || null);
+        }
+      }
     } catch (err) {
       console.error('Failed to load employee data:', err);
     } finally {
@@ -147,62 +162,39 @@ export function EmployeeManagement() {
   }, []);
 
   const applyCreateTierPreset = (tier: CompensationTier) => {
-    if (tier === 'management') {
-      setFormData((prev) => ({
-        ...prev,
-        compensationTier: 'management',
-        fixedSalary: 20000,
-        incentiveScope: 'company',
-        incentiveMode: 'completed_blocks',
-        incentiveThreshold: 100000,
-        incentiveBlockSize: 100000,
-        incentivePercentage: 3,
-      }));
-    } else if (tier === 'field_staff') {
-      setFormData((prev) => ({
-        ...prev,
-        compensationTier: 'field_staff',
-        fixedSalary: 12000,
-        incentiveScope: 'individual',
-        incentiveMode: 'percentage_above_threshold',
-        incentiveThreshold: 50000,
-        incentiveBlockSize: 0,
-        incentivePercentage: 10,
-      }));
-    } else {
-      setFormData((prev) => ({
-        ...prev,
-        compensationTier: 'custom',
-      }));
+    if (tier === 'custom') {
+      setFormData((prev) => ({ ...prev, compensationTier: 'custom' }));
+      return;
     }
+    const preset = resolveTierPresetValues(tier, payrollDefaults);
+    setFormData((prev) => ({
+      ...prev,
+      compensationTier: preset.compensationTier,
+      fixedSalary: preset.fixedSalary,
+      incentiveScope: preset.incentiveScope,
+      incentiveMode: preset.incentiveMode,
+      incentiveThreshold: preset.incentiveThreshold,
+      incentiveBlockSize: preset.incentiveBlockSize,
+      incentivePercentage: preset.incentivePercentage,
+    }));
   };
 
   const applyEditTierPreset = (tier: CompensationTier) => {
-    if (tier === 'management') {
-      setCompForm((prev) => ({
-        ...prev,
-        compensationTier: 'management',
-        fixedSalary: 20000,
-        incentiveScope: 'company',
-        incentiveMode: 'completed_blocks',
-        incentiveThreshold: 100000,
-        incentiveBlockSize: 100000,
-        incentivePercentage: 3,
-      }));
-    } else if (tier === 'field_staff') {
-      setCompForm((prev) => ({
-        ...prev,
-        compensationTier: 'field_staff',
-        fixedSalary: 12000,
-        incentiveScope: 'individual',
-        incentiveMode: 'percentage_above_threshold',
-        incentiveThreshold: 50000,
-        incentiveBlockSize: 0,
-        incentivePercentage: 10,
-      }));
-    } else {
+    if (tier === 'custom') {
       setCompForm((prev) => ({ ...prev, compensationTier: 'custom' }));
+      return;
     }
+    const preset = resolveTierPresetValues(tier, payrollDefaults);
+    setCompForm((prev) => ({
+      ...prev,
+      compensationTier: preset.compensationTier,
+      fixedSalary: preset.fixedSalary,
+      incentiveScope: preset.incentiveScope,
+      incentiveMode: preset.incentiveMode,
+      incentiveThreshold: preset.incentiveThreshold,
+      incentiveBlockSize: preset.incentiveBlockSize,
+      incentivePercentage: preset.incentivePercentage,
+    }));
   };
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
@@ -233,13 +225,13 @@ export function EmployeeManagement() {
         designation: '',
         joiningDate: new Date().toISOString().split('T')[0],
         role: 'employee',
-        compensationTier: 'field_staff',
-        fixedSalary: 12000,
+        compensationTier: 'field_option_a',
+        fixedSalary: Number(payrollDefaults?.field_default_fixed_salary ?? 10000),
         incentiveScope: 'individual',
         incentiveMode: 'percentage_above_threshold',
-        incentiveThreshold: 50000,
+        incentiveThreshold: Number(payrollDefaults?.field_default_threshold ?? 50000),
         incentiveBlockSize: 0,
-        incentivePercentage: 10,
+        incentivePercentage: Number(payrollDefaults?.field_fixed_incentive_percentage ?? 10),
         includeInPayroll: true,
         permissions: DEFAULT_EMPLOYEE_PERMISSIONS,
       });
@@ -290,12 +282,12 @@ export function EmployeeManagement() {
   const openCompensationModal = (emp: Employee) => {
     setSelectedEmployee(emp);
     setCompForm({
-      compensationTier: emp.compensation_tier || 'field_staff',
-      fixedSalary: Number(emp.fixed_salary ?? 12000),
+      compensationTier: emp.compensation_tier || 'field_option_a',
+      fixedSalary: Number(emp.fixed_salary ?? 10000),
       incentiveScope: emp.incentive_scope || 'individual',
       incentiveMode: emp.incentive_mode || 'percentage_above_threshold',
       incentiveThreshold: Number(emp.incentive_threshold ?? 50000),
-      incentiveBlockSize: Number(emp.incentive_block_size ?? 100000),
+      incentiveBlockSize: Number(emp.incentive_block_size ?? 0),
       incentivePercentage: Number(emp.incentive_percentage ?? 10),
       includeInPayroll: emp.include_in_payroll !== false,
     });
@@ -606,10 +598,12 @@ export function EmployeeManagement() {
 
                       {isSuperAdmin && emp.include_in_payroll && (
                         <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-center justify-between">
-                          <span>Fixed: <strong>₹{(emp.fixed_salary || 0).toLocaleString('en-IN')}</strong></span>
+                          <span>Fixed: <strong>₹{(emp.fixed_salary ?? 0).toLocaleString('en-IN')}</strong></span>
                           <span>
                             {emp.incentive_mode === 'completed_blocks'
                               ? `${emp.incentive_percentage}% / ₹${((emp.incentive_block_size || 100000) / 1000).toFixed(0)}k block`
+                              : (emp.incentive_threshold ?? 0) === 0
+                              ? `${emp.incentive_percentage}% from ₹0`
                               : `${emp.incentive_percentage}% > ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k`}
                           </span>
                         </div>
@@ -730,7 +724,10 @@ export function EmployeeManagement() {
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2">
                                     <span className="font-bold text-xs text-slate-900">
-                                      ₹{(emp.fixed_salary || 0).toLocaleString('en-IN')}/mo
+                                      ₹{(emp.fixed_salary ?? 0).toLocaleString('en-IN')}/mo
+                                    </span>
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                      {getCompensationTierLabel(emp.compensation_tier)}
                                     </span>
                                     <button
                                       onClick={() => openCompensationModal(emp)}
@@ -742,6 +739,8 @@ export function EmployeeManagement() {
                                   <div className="text-[11px] text-slate-500">
                                     {emp.incentive_mode === 'completed_blocks'
                                       ? `0 up to ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k; ${emp.incentive_percentage}% per ₹${((emp.incentive_block_size || 100000) / 1000).toFixed(0)}k (${emp.incentive_scope})`
+                                      : (emp.incentive_threshold ?? 0) === 0
+                                      ? `No limit — ${emp.incentive_percentage}% from ₹0 (${emp.incentive_scope})`
                                       : `0 up to ₹${((emp.incentive_threshold || 0) / 1000).toFixed(0)}k; ${emp.incentive_percentage}% above (${emp.incentive_scope})`}
                                   </div>
                                 </div>
@@ -1049,7 +1048,7 @@ export function EmployeeManagement() {
                 Salary &amp; Incentive Threshold Setup
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(['field_staff', 'management', 'custom'] as const).map((preset) => (
+                {(['field_option_a', 'field_option_b', 'only_incentive', 'management', 'custom'] as const).map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -1060,10 +1059,14 @@ export function EmployeeManagement() {
                         : 'bg-white border border-amber-200 text-amber-900 hover:bg-amber-100'
                     }`}
                   >
-                    {preset === 'field_staff'
-                      ? 'Field Staff (₹12k + 10%)'
+                    {preset === 'field_option_a'
+                      ? 'Field Opt A (₹10k + 10% > ₹50k)'
+                      : preset === 'field_option_b'
+                      ? 'Field Opt B (₹15k + 10% > ₹1L)'
+                      : preset === 'only_incentive'
+                      ? 'Only Incentive (₹0 + 25%)'
                       : preset === 'management'
-                      ? 'Management (₹20k + 3%/₹1L)'
+                      ? 'Management (₹20k + 2% > ₹2L)'
                       : 'Custom Rule'}
                   </button>
                 ))}
@@ -1206,7 +1209,7 @@ export function EmployeeManagement() {
       >
         <form onSubmit={handleSaveCompensation} className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            {(['field_staff', 'management', 'custom'] as const).map((tier) => (
+            {(['field_option_a', 'field_option_b', 'only_incentive', 'management', 'custom'] as const).map((tier) => (
               <button
                 key={tier}
                 type="button"
@@ -1217,10 +1220,14 @@ export function EmployeeManagement() {
                     : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                {tier === 'field_staff'
-                  ? 'Field Staff Preset'
+                {tier === 'field_option_a'
+                  ? 'Field Opt A (₹10k / 10%)'
+                  : tier === 'field_option_b'
+                  ? 'Field Opt B (₹15k / 10%)'
+                  : tier === 'only_incentive'
+                  ? 'Only Incentive (₹0 / 25%)'
                   : tier === 'management'
-                  ? 'Management (Priyanka) Preset'
+                  ? 'Management (₹20k / 2%)'
                   : 'Custom'}
               </button>
             ))}

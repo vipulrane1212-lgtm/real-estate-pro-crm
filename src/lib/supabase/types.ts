@@ -1,6 +1,12 @@
 export type UserRole = 'super_admin' | 'admin' | 'employee';
 
-export type CompensationTier = 'management' | 'field_staff' | 'custom';
+export type CompensationTier =
+  | 'management'
+  | 'field_staff'
+  | 'field_option_a'
+  | 'field_option_b'
+  | 'only_incentive'
+  | 'custom';
 export type IncentiveScope = 'company' | 'individual';
 export type IncentiveMode = 'completed_blocks' | 'percentage_above_threshold';
 
@@ -120,6 +126,10 @@ export interface PayrollSettings {
   field_default_fixed_salary: number;
   field_default_threshold: number;
   field_fixed_incentive_percentage: number;
+  field_option_b_fixed_salary: number;
+  field_option_b_threshold: number;
+  field_option_b_percentage: number;
+  only_incentive_percentage: number;
   updated_by?: string | null;
   updated_at: string;
 }

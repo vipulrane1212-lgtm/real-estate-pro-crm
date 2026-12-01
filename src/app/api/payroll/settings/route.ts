@@ -94,6 +94,10 @@ export async function PUT(request: Request) {
         field_default_fixed_salary?: number;
         field_default_threshold?: number;
         field_fixed_incentive_percentage?: number;
+        field_option_b_fixed_salary?: number;
+        field_option_b_threshold?: number;
+        field_option_b_percentage?: number;
+        only_incentive_percentage?: number;
       };
       employeeUpdates?: Array<{
         employee_id: string;
@@ -114,8 +118,8 @@ export async function PUT(request: Request) {
       const closingDay = settings.closing_day
         ? Math.min(31, Math.max(28, Number(settings.closing_day)))
         : 30;
-      const mgmtBlockSize = Math.max(0, Number(settings.management_default_block_size ?? 100000));
-      const mgmtPct = Math.max(0, Number(settings.management_default_percentage ?? 3));
+      const mgmtBlockSize = Math.max(0, Number(settings.management_default_block_size ?? 0));
+      const mgmtPct = Math.max(0, Number(settings.management_default_percentage ?? 2));
       const mgmtReward =
         settings.management_default_block_reward !== undefined
           ? Number(settings.management_default_block_reward)
@@ -135,7 +139,11 @@ export async function PUT(request: Request) {
            field_default_fixed_salary = COALESCE($9, field_default_fixed_salary),
            field_default_threshold = COALESCE($10, field_default_threshold),
            field_fixed_incentive_percentage = COALESCE($11, field_fixed_incentive_percentage),
-           updated_by = $12,
+           field_option_b_fixed_salary = COALESCE($12, field_option_b_fixed_salary),
+           field_option_b_threshold = COALESCE($13, field_option_b_threshold),
+           field_option_b_percentage = COALESCE($14, field_option_b_percentage),
+           only_incentive_percentage = COALESCE($15, only_incentive_percentage),
+           updated_by = $16,
            updated_at = now()`,
         [
           settings.business_source || null,
@@ -149,6 +157,10 @@ export async function PUT(request: Request) {
           settings.field_default_fixed_salary ?? null,
           settings.field_default_threshold ?? null,
           settings.field_fixed_incentive_percentage ?? null,
+          settings.field_option_b_fixed_salary ?? null,
+          settings.field_option_b_threshold ?? null,
+          settings.field_option_b_percentage ?? null,
+          settings.only_incentive_percentage ?? null,
           auth.userId,
         ]
       );

@@ -20,6 +20,7 @@ import {
   IncentiveScope,
   PayrollSettings,
 } from '@/lib/supabase/types';
+import { resolveTierPresetValues } from '@/lib/payroll/incentive-calculator';
 
 interface EditableEmployeeComp {
   id: string;
@@ -50,6 +51,7 @@ export function SalaryIncentiveSettings() {
   const [errorMsg, setErrorMsg] = useState('');
   const [showGlobalInfo, setShowGlobalInfo] = useState(false);
   const [showTableInfo, setShowTableInfo] = useState(false);
+  const [showTemplateDefaults, setShowTemplateDefaults] = useState(false);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -96,30 +98,20 @@ export function SalaryIncentiveSettings() {
     setEmployees((prev) =>
       prev.map((emp) => {
         if (emp.id !== id) return emp;
-        if (tier === 'management') {
-          return {
-            ...emp,
-            compensation_tier: 'management',
-            fixed_salary: settings?.management_default_fixed_salary ?? 20000,
-            incentive_scope: 'company',
-            incentive_mode: 'completed_blocks',
-            incentive_threshold: settings?.management_default_threshold ?? 100000,
-            incentive_block_size: settings?.management_default_block_size ?? 100000,
-            incentive_percentage: settings?.management_default_percentage ?? 3,
-            incentive_block_reward: null,
-            include_in_payroll: true,
-          };
+        if (tier === 'custom') {
+          return { ...emp, compensation_tier: 'custom', include_in_payroll: true };
         }
+        const preset = resolveTierPresetValues(tier, settings);
         return {
           ...emp,
-          compensation_tier: tier,
-          fixed_salary: settings?.field_default_fixed_salary ?? 12000,
-          incentive_scope: 'individual',
-          incentive_mode: 'percentage_above_threshold',
-          incentive_threshold: settings?.field_default_threshold ?? 50000,
-          incentive_block_size: 0,
-          incentive_percentage: settings?.field_fixed_incentive_percentage ?? 10,
-          incentive_block_reward: null,
+          compensation_tier: preset.compensationTier,
+          fixed_salary: preset.fixedSalary,
+          incentive_scope: preset.incentiveScope,
+          incentive_mode: preset.incentiveMode,
+          incentive_threshold: preset.incentiveThreshold,
+          incentive_block_size: preset.incentiveBlockSize,
+          incentive_percentage: preset.incentivePercentage,
+          incentive_block_reward: preset.incentiveBlockReward,
           include_in_payroll: true,
         };
       })
@@ -268,9 +260,8 @@ export function SalaryIncentiveSettings() {
                 <div className="rounded-lg bg-white p-3 border border-amber-200/80">
                   <p className="font-bold text-slate-900">1. What Counts as &ldquo;Business&rdquo;</p>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    • <strong>Closed Brokerage &amp; Rental Commission (Recommended):</strong> Automatically counts agency brokerage earned from all{' '}
-                    <code>closed_won</code> deals + active rental agreements (either % or Months of Rent) plus any Owner manual entries.<br />
-                    • <strong>Collected / Paid Brokerage Receipts Only:</strong> Credits business only after brokerage payments are recorded as collected.
+                    • <strong>Collected / Paid Net Brokerage Receipts (Default):</strong> Credits employee &amp; company business only after net brokerage payments are actually received and recorded in <strong>Deals &amp; Brokerage</strong>, plus any Owner manual entries.<br />
+                    • <strong>Closed Brokerage &amp; Rental Commission:</strong> Counts gross brokerage immediately upon closing a deal or activating a rental.
                   </p>
                 </div>
                 <div className="rounded-lg bg-white p-3 border border-amber-200/80">
@@ -299,8 +290,8 @@ export function SalaryIncentiveSettings() {
                 }
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
               >
-                <option value="closed_brokerage">Closed Brokerage &amp; Rental Commission (Recommended)</option>
-                <option value="paid_brokerage">Collected / Paid Brokerage Receipts Only</option>
+                <option value="paid_brokerage">Collected / Paid Net Brokerage Receipts Only (Default)</option>
+                <option value="closed_brokerage">Closed Brokerage &amp; Rental Commission</option>
               </select>
             </div>
 
@@ -323,15 +314,234 @@ export function SalaryIncentiveSettings() {
             </div>
 
             <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                <ShieldCheck className="h-4 w-4 text-amber-700" />
-                1st of Month Counter Reset
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                  <ShieldCheck className="h-4 w-4 text-amber-700" />
+                  1st of Month Counter Reset
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTemplateDefaults((prev) => !prev)}
+                  className="text-[11px] font-bold text-amber-800 underline hover:text-amber-950 cursor-pointer"
+                >
+                  {showTemplateDefaults ? 'Hide Preset Defaults' : 'Edit Preset Defaults'}
+                </button>
               </div>
               <p className="mt-1 text-[11px] text-amber-800">
                 Active: On the 1st, incentive &amp; business reset to ₹0 automatically while 6+ months archive stays untouched.
               </p>
             </div>
           </div>
+
+          {showTemplateDefaults && (
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">
+                    Customize Default Preset Templates (Owner Control)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Edit the default Salary, Target &amp; % used whenever you assign a structure preset to staff.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-amber-800">1. Management (Company)</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Salary ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={settings.management_default_fixed_salary}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            management_default_fixed_salary: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Target ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={10000}
+                        value={settings.management_default_threshold}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            management_default_threshold: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Rate %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={settings.management_default_percentage}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            management_default_percentage: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-800">2A. Field Exec — Option A</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Salary ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={settings.field_default_fixed_salary}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_default_fixed_salary: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Target ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={settings.field_default_threshold}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_default_threshold: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Rate %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={settings.field_fixed_incentive_percentage}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_fixed_incentive_percentage: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-800">2B. Field Exec — Option B</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Salary ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={settings.field_option_b_fixed_salary}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_option_b_fixed_salary: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Target ₹</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={settings.field_option_b_threshold}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_option_b_threshold: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Rate %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={settings.field_option_b_percentage}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            field_option_b_percentage: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-emerald-800">3. Only Incentive (₹0 Salary)</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Target</label>
+                      <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-500">
+                        ₹0 (No limit)
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Rate %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={settings.only_incentive_percentage}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            only_incentive_percentage: Number(e.target.value),
+                          })
+                        }
+                        className="w-full rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </Card>
       )}
 
@@ -423,37 +633,73 @@ export function SalaryIncentiveSettings() {
                     <tbody className="divide-y divide-slate-100">
                       <tr>
                         <td className="px-3 py-2">
-                          <div className="font-bold text-slate-900">Priyanka</div>
-                          <div className="text-[10px] text-slate-500">Management</div>
+                          <div className="font-bold text-slate-900">1. Priyanka (Management)</div>
+                          <div className="text-[10px] text-slate-500">Overall Company Business</div>
                         </td>
                         <td className="px-2 py-2 font-semibold">₹20,000</td>
                         <td className="px-2 py-2">Company</td>
-                        <td className="px-2 py-2">Blocks (Step)</td>
-                        <td className="px-2 py-2">₹1,00,000</td>
-                        <td className="px-2 py-2">₹1,00,000</td>
-                        <td className="px-2 py-2 font-bold">3%</td>
+                        <td className="px-2 py-2">% Threshold</td>
+                        <td className="px-2 py-2">₹2,00,000</td>
+                        <td className="px-2 py-2 text-slate-400">Continuous</td>
+                        <td className="px-2 py-2 font-bold">2%</td>
                         <td className="px-3 py-2 text-slate-700">
-                          <strong>First ₹1,00,000 → ₹0; then 3% (₹3,000) per complete ₹1,00,000 block.</strong>
+                          <strong>First ₹2,00,000 → ₹0; then fixed 2% on excess Company Net Brokerage.</strong>
                           <span className="block text-[10px] text-amber-800">
-                            Ex: At ₹2,60,000 company business = 1 complete block = ₹3,000 incentive (₹40k more needed for 2nd block).
+                            Ex: At ₹5,00,000 company brokerage = 2% of ₹3,00,000 excess = ₹6,000 incentive (₹26,000 total).
                           </span>
                         </td>
                       </tr>
                       <tr>
                         <td className="px-3 py-2">
-                          <div className="font-bold text-slate-900">Rohan Sharma</div>
-                          <div className="text-[10px] text-slate-500">Senior Sales Executive</div>
+                          <div className="font-bold text-slate-900">2A. Field Exec — Option A</div>
+                          <div className="text-[10px] text-slate-500">Fixed + Incentive</div>
                         </td>
-                        <td className="px-2 py-2 font-semibold">₹12,000</td>
+                        <td className="px-2 py-2 font-semibold">₹10,000</td>
                         <td className="px-2 py-2">Own</td>
                         <td className="px-2 py-2">% Threshold</td>
                         <td className="px-2 py-2">₹50,000</td>
                         <td className="px-2 py-2 text-slate-400">Continuous</td>
                         <td className="px-2 py-2 font-bold">10%</td>
                         <td className="px-3 py-2 text-slate-700">
-                          <strong>First ₹50,000 → ₹0; then 10% on excess.</strong>
+                          <strong>First ₹50,000 → ₹0; then 10% on additional business.</strong>
                           <span className="block text-[10px] text-emerald-700">
-                            Ex: At ₹1,50,000 own closed business = 10% of ₹1,00,000 excess = ₹10,000 incentive.
+                            Ex: At ₹1,50,000 own brokerage = 10% of ₹1,00,000 excess = ₹10,000 incentive (₹20,000 total).
+                          </span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2">
+                          <div className="font-bold text-slate-900">2B. Field Exec — Option B</div>
+                          <div className="text-[10px] text-slate-500">Fixed + Incentive</div>
+                        </td>
+                        <td className="px-2 py-2 font-semibold">₹15,000</td>
+                        <td className="px-2 py-2">Own</td>
+                        <td className="px-2 py-2">% Threshold</td>
+                        <td className="px-2 py-2">₹1,00,000</td>
+                        <td className="px-2 py-2 text-slate-400">Continuous</td>
+                        <td className="px-2 py-2 font-bold">10%</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          <strong>First ₹1,00,000 → ₹0; then 10% on additional business.</strong>
+                          <span className="block text-[10px] text-emerald-700">
+                            Ex: At ₹2,50,000 own brokerage = 10% of ₹1,50,000 excess = ₹15,000 incentive (₹30,000 total).
+                          </span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2">
+                          <div className="font-bold text-slate-900">3. Only Incentive Basis</div>
+                          <div className="text-[10px] text-slate-500">Zero Fixed Salary</div>
+                        </td>
+                        <td className="px-2 py-2 font-semibold">₹0</td>
+                        <td className="px-2 py-2">Own</td>
+                        <td className="px-2 py-2">% Threshold</td>
+                        <td className="px-2 py-2">₹0</td>
+                        <td className="px-2 py-2 text-slate-400">Continuous</td>
+                        <td className="px-2 py-2 font-bold">25%</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          <strong>No minimum target — flat 25% on all own Net Brokerage received.</strong>
+                          <span className="block text-[10px] text-emerald-700">
+                            Ex: At ₹1,00,000 own net brokerage = ₹25,000 incentive (₹25,000 total).
                           </span>
                         </td>
                       </tr>
@@ -510,11 +756,16 @@ export function SalaryIncentiveSettings() {
                         onChange={(e) =>
                           applyPresetToEmployee(emp.id, e.target.value as CompensationTier)
                         }
-                        className="w-28 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                        className="w-36 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
                       >
-                        <option value="management">Management</option>
-                        <option value="field_staff">Field Staff</option>
-                        <option value="custom">Custom</option>
+                        <option value="management">1. Management (₹20k / 2%)</option>
+                        <option value="field_option_a">2A. Field Opt A (₹10k / 10%)</option>
+                        <option value="field_option_b">2B. Field Opt B (₹15k / 10%)</option>
+                        <option value="only_incentive">3. Only Incentive (₹0 / 25%)</option>
+                        {emp.compensation_tier === 'field_staff' && (
+                          <option value="field_staff">Field Staff (Legacy)</option>
+                        )}
+                        <option value="custom">Custom Rule</option>
                       </select>
                     </td>
                     <td className="px-2 py-2.5">
@@ -604,6 +855,10 @@ export function SalaryIncentiveSettings() {
                             {emp.incentive_percentage}% (₹{blockRewardPreview.toLocaleString('en-IN')})
                           </strong>{' '}
                           per complete ₹{(emp.incentive_block_size || 100000).toLocaleString('en-IN')} block
+                        </span>
+                      ) : emp.incentive_threshold === 0 ? (
+                        <span>
+                          No min target — flat <strong>{emp.incentive_percentage}%</strong> on all business
                         </span>
                       ) : (
                         <span>

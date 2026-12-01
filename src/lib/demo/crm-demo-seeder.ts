@@ -369,7 +369,7 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
       primaryEmpId,
       dd.comm,
       dd.status === 'closed_won' ? dd.comm : 0,
-      dd.status === 'closed_won' ? 'paid' : 'pending',
+      dd.status === 'closed_won' ? 'fully_paid' : 'unpaid',
       dd.status === 'closed_won' ? dealDate.toISOString().split('T')[0] : null,
       dd.perc,
       `Commission ledger entry for Deal #${1000 + i}`,
@@ -416,6 +416,24 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
     ]);
 
     const rentalId = rentalRes[0].id;
+    await query(`
+      INSERT INTO public.brokerage (
+        rental_id, agent_id, total_brokerage, paid_brokerage,
+        brokerage_type, brokerage_percentage, brokerage_months,
+        payment_status, payment_date, notes, is_demo, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, 'months', 100, 1, $5, $6, $7, true, NOW(), NOW()
+      )
+    `, [
+      rentalId,
+      primaryEmpId,
+      dr.rent,
+      dr.num <= 503 ? dr.rent : 0,
+      dr.num <= 503 ? 'fully_paid' : 'unpaid',
+      dr.num <= 503 ? new Date().toISOString().split('T')[0] : null,
+      `Brokerage (1 month rent) for Rental Agreement #${dr.num} (${dr.tenant})`,
+    ]);
+
     await query(`
       INSERT INTO public.rent_payments (
         rental_id, month_year, due_date, amount, status, paid_date, payment_mode, 
@@ -647,14 +665,14 @@ export async function seedAllCrmDemoData(): Promise<{ success: boolean; seededCo
     let monthIncTotal = 0;
 
     for (const pe of payrollEmps) {
-      const fixed = Number(pe.fixed_salary || 12000);
+      const fixed = Number(pe.fixed_salary ?? 10000);
       const isMgmt = pe.compensation_tier === 'management' || pe.incentive_scope === 'company';
       const indBiz = isMgmt ? 0 : Math.round(companyBiz * 0.65);
       const appBiz = isMgmt ? companyBiz : indBiz;
-      const thresh = Number(pe.incentive_threshold || (isMgmt ? 100000 : 50000));
+      const thresh = Number(pe.incentive_threshold ?? (isMgmt ? 200000 : 50000));
       const eligible = Math.max(0, appBiz - thresh);
-      const blockSize = Number(pe.incentive_block_size || 100000);
-      const rate = Number(pe.incentive_percentage || (isMgmt ? 3 : 10));
+      const blockSize = Number(pe.incentive_block_size ?? 0);
+      const rate = Number(pe.incentive_percentage ?? (isMgmt ? 2 : 10));
       const blockReward = pe.incentive_block_reward ? Number(pe.incentive_block_reward) : Math.round((blockSize * rate) / 100);
       const completedBlocks = pe.incentive_mode === 'completed_blocks' && blockSize > 0
         ? Math.floor(eligible / blockSize)
