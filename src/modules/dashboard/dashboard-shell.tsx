@@ -14,13 +14,14 @@ import {
   Building,
   ArrowUpRight,
 } from 'lucide-react';
-import { DashboardStats } from '@/lib/supabase/types';
+import { DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { Expenses30DayChart, DailySpendPoint } from '@/components/charts/expenses-30day-chart';
 import { ExpiringAgreementsWidget } from '@/components/widgets/expiring-agreements-widget';
 import { LeadsBySourceWidget } from '@/components/widgets/leads-by-source-widget';
+import { OwnerFinancialBoxes } from '@/components/widgets/owner-financial-boxes';
 import { SalaryIncentiveWidget } from '@/modules/dashboard/salary-incentive-widget';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 import { useAuth } from '@/modules/auth/auth-context';
@@ -42,6 +43,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
     closedDeals: 0,
     availableProperties: 0,
   });
+  const [ownerFinancials, setOwnerFinancials] = useState<OwnerDashboardFinancials | null>(null);
   const [expenseData, setExpenseData] = useState<{
     last30Days: DailySpendPoint[];
     thisMonthTotal: number;
@@ -74,6 +76,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         if (data.leadsBySource) {
           setLeadsBySource(data.leadsBySource);
         }
+        setOwnerFinancials(data.ownerFinancials || null);
       }
 
       if (resExp && resExp.ok) {
@@ -199,6 +202,11 @@ export function DashboardShell({ userName }: DashboardShellProps) {
           </button>
         </div>
       </div>
+
+      {/* Main Admin (Company Owner) 4 Financial Summary Boxes */}
+      {isSuperAdmin && (
+        <OwnerFinancialBoxes financials={ownerFinancials} isLoading={isLoading} />
+      )}
 
       {/* 6 Real Database Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext, canUsePrivilege } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
-import { DashboardStats } from '@/lib/supabase/types';
+import { DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
+import { computeOwnerDashboardFinancials } from '@/lib/payroll/monthly-automation';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,6 +131,10 @@ export async function GET(request: Request) {
       ['available']
     );
 
+    const ownerFinancials: OwnerDashboardFinancials | null = auth.isSuperAdmin
+      ? await computeOwnerDashboardFinancials(includeDemo)
+      : null;
+
     const leadsBySource = leadsBySourceRows.map((r) => ({
       source: r.source,
       count: parseInt(r.count, 10),
@@ -147,6 +152,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       stats,
       leadsBySource,
+      ownerFinancials,
       includeDemo,
     });
   } catch (err: unknown) {

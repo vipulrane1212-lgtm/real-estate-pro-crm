@@ -5,6 +5,7 @@ import {
   IncentiveMode,
   IncentiveScope,
   MonthlySalaryRecord,
+  OwnerDashboardFinancials,
   PayrollSettings,
   UserRole,
 } from '@/lib/supabase/types';
@@ -665,5 +666,173 @@ export async function ensureMonthlyRolloverAndClosing(includeDemo: boolean): Pro
     istToday,
     effectiveClosingDay,
     isCurrentMonthFinalized,
+  };
+}
+
+function shiftMonthYear(year: number, month: number, delta: number): string {
+  const d = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the active 30th-to-30th (or closing_day-to-closing_day) financial cycle window in IST.
+ * E.g. on Dec 1..30 with closing_day=30 -> 2026-11-30 to 2026-12-30.
+ * On Dec 31 with closing_day=30 -> 2026-12-30 to 2027-01-30.
+ */
+export function getCurrentClosingCycleWindow(
+  closingDay = 30,
+  referenceDate = new Date()
+): {
+  cycleStartDate: string;
+  cycleEndDate: string;
+  cycleMonthYear: string;
+} {
+  const ist = getISTDateInfo(referenceDate);
+  const currDay = getEffectiveClosingDay(ist.monthYear, closingDay);
+
+  if (ist.day <= currDay) {
+    const prevMonthYear = shiftMonthYear(ist.year, ist.month, -1);
+    const prevDay = getEffectiveClosingDay(prevMonthYear, closingDay);
+    return {
+      cycleStartDate: `${prevMonthYear}-${String(prevDay).padStart(2, '0')}`,
+      cycleEndDate: `${ist.monthYear}-${String(currDay).padStart(2, '0')}`,
+      cycleMonthYear: ist.monthYear,
+    };
+  }
+
+  const nextMonthYear = shiftMonthYear(ist.year, ist.month, 1);
+  const nextDay = getEffectiveClosingDay(nextMonthYear, closingDay);
+  return {
+    cycleStartDate: `${ist.monthYear}-${String(currDay).padStart(2, '0')}`,
+    cycleEndDate: `${nextMonthYear}-${String(nextDay).padStart(2, '0')}`,
+    cycleMonthYear: nextMonthYear,
+  };
+}
+
+/**
+ * Computes Owner-only financial metrics:
+ * 1. Overall Business (all-time since CRM launch)
+ * 2. Current Month Business (30th to 30th cycle)
+ * 3. Total Expenses (current cycle office expenses + salary + incentives + bonus/adj)
+ * 4. Net Profit / Loss (currentCycleBusiness - totalExpenses)
+ */
+export async function computeOwnerDashboardFinancials(
+  includeDemo: boolean
+): Promise<OwnerDashboardFinancials> {
+  const settings = await getPayrollSettings();
+  const { cycleStartDate, cycleEndDate, cycleMonthYear } = getCurrentClosingCycleWindow(
+    settings.closing_day
+  );
+  const demoFilter = (alias: string) =>
+    includeDemo ? '' : `AND (${alias}.is_demo IS FALSE OR ${alias}.is_demo IS NULL)`;
+  const demoWhere = (alias: string) =>
+    includeDemo ? '' : `WHERE (${alias}.is_demo IS FALSE OR ${alias}.is_demo IS NULL)`;
+
+  const isPaidSource = settings.business_source === 'paid_brokerage';
+
+  const overallBizPromise = isPaidSource
+    ? query<{ total: string }>(
+        `SELECT (
+           COALESCE((SELECT SUM(b.paid_brokerage) FROM public.brokerage b WHERE b.paid_brokerage > 0 ${demoFilter('b')}), 0)
+           + COALESCE((SELECT SUM(ba.amount) FROM public.business_adjustments ba ${demoWhere('ba')}), 0)
+         )::text AS total`
+      )
+    : query<{ total: string }>(
+        `SELECT (
+           COALESCE((SELECT SUM(d.commission_amount) FROM public.deals d WHERE d.status = 'closed_won' ${demoFilter('d')}), 0)
+           + COALESCE((SELECT SUM(r.brokerage_amount) FROM public.rentals r WHERE r.status <> 'terminated' AND COALESCE(r.brokerage_amount, 0) > 0 ${demoFilter('r')}), 0)
+           + COALESCE((SELECT SUM(ba.amount) FROM public.business_adjustments ba ${demoWhere('ba')}), 0)
+         )::text AS total`
+      );
+
+  const cycleBizPromise = isPaidSource
+    ? query<{ total: string }>(
+        `SELECT (
+           COALESCE((
+             SELECT SUM(b.paid_brokerage)
+             FROM public.brokerage b
+             WHERE b.paid_brokerage > 0
+               AND COALESCE(
+                 b.payment_date,
+                 (COALESCE(b.updated_at, b.created_at) AT TIME ZONE 'Asia/Kolkata')::date
+               ) BETWEEN $1::date AND $2::date
+               ${demoFilter('b')}
+           ), 0)
+           + COALESCE((
+             SELECT SUM(ba.amount)
+             FROM public.business_adjustments ba
+             WHERE (ba.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+               ${demoFilter('ba')}
+           ), 0)
+         )::text AS total`,
+        [cycleStartDate, cycleEndDate]
+      )
+    : query<{ total: string }>(
+        `SELECT (
+           COALESCE((
+             SELECT SUM(d.commission_amount)
+             FROM public.deals d
+             WHERE d.status = 'closed_won'
+               AND COALESCE(d.closed_date, d.deal_date, (d.created_at AT TIME ZONE 'Asia/Kolkata')::date) BETWEEN $1::date AND $2::date
+               ${demoFilter('d')}
+           ), 0)
+           + COALESCE((
+             SELECT SUM(r.brokerage_amount)
+             FROM public.rentals r
+             WHERE r.status <> 'terminated'
+               AND COALESCE(r.brokerage_amount, 0) > 0
+               AND COALESCE(r.booking_date, r.agreement_start_date, (r.created_at AT TIME ZONE 'Asia/Kolkata')::date) BETWEEN $1::date AND $2::date
+               ${demoFilter('r')}
+           ), 0)
+           + COALESCE((
+             SELECT SUM(ba.amount)
+             FROM public.business_adjustments ba
+             WHERE (ba.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+               ${demoFilter('ba')}
+           ), 0)
+         )::text AS total`,
+        [cycleStartDate, cycleEndDate]
+      );
+
+  const officeExpPromise = query<{ total: string }>(
+    `SELECT COALESCE(SUM(ex.amount), 0)::text AS total
+     FROM public.expenses ex
+     WHERE ex.expense_date BETWEEN $1::date AND $2::date
+       ${demoFilter('ex')}`,
+    [cycleStartDate, cycleEndDate]
+  );
+
+  const payrollPromise = computeLiveMonthPayroll(cycleMonthYear, includeDemo, settings);
+
+  const [overallRows, cycleRows, expRows, payroll] = await Promise.all([
+    overallBizPromise,
+    cycleBizPromise,
+    officeExpPromise,
+    payrollPromise,
+  ]);
+
+  const overallBusiness = Math.max(0, Math.round(Number(overallRows[0]?.total || 0)));
+  const currentCycleBusiness = Math.max(0, Math.round(Number(cycleRows[0]?.total || 0)));
+  const officeExpenses = Math.max(0, Math.round(Number(expRows[0]?.total || 0)));
+
+  const payrollFixed = payroll.records.reduce((s, r) => s + r.fixed_salary, 0);
+  const payrollIncentives = payroll.records.reduce((s, r) => s + r.incentive_amount, 0);
+  const payrollBonus = payroll.records.reduce((s, r) => s + r.bonus_adjustment, 0);
+
+  const totalExpenses = officeExpenses + payrollFixed + payrollIncentives + payrollBonus;
+  const netProfitLoss = currentCycleBusiness - totalExpenses;
+
+  return {
+    overallBusiness,
+    currentCycleBusiness,
+    cycleStartDate,
+    cycleEndDate,
+    businessSource: settings.business_source,
+    officeExpenses,
+    payrollFixed,
+    payrollIncentives,
+    payrollBonus,
+    totalExpenses,
+    netProfitLoss,
   };
 }

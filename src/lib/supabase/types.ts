@@ -681,6 +681,20 @@ export interface DashboardStats {
   availableProperties: number;
 }
 
+export interface OwnerDashboardFinancials {
+  overallBusiness: number;
+  currentCycleBusiness: number;
+  cycleStartDate: string;
+  cycleEndDate: string;
+  businessSource: 'closed_brokerage' | 'paid_brokerage';
+  officeExpenses: number;
+  payrollFixed: number;
+  payrollIncentives: number;
+  payrollBonus: number;
+  totalExpenses: number;
+  netProfitLoss: number;
+}
+
 export type RentalStatus = 'active' | 'pending_booking' | 'notice_period' | 'completed' | 'terminated';
 
 export interface RentalRecord {
