@@ -116,6 +116,10 @@ export async function GET(request: Request) {
       incentive_rate_applied: Number(r.incentive_rate_applied),
       incentive_amount: Number(r.incentive_amount),
       bonus_adjustment: Number(r.bonus_adjustment),
+      late_marks_count: Number(r.late_marks_count || 0),
+      early_leave_marks_count: Number(r.early_leave_marks_count || 0),
+      attendance_deducted_days: Number(r.attendance_deducted_days || 0),
+      attendance_deduction_amount: Number(r.attendance_deduction_amount || 0),
       final_total_amount: Number(r.final_total_amount),
     }));
 

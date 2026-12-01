@@ -81,8 +81,22 @@ export interface IncentiveRuleInput {
   blockReward?: number | null;
 }
 
+export interface AttendanceDeductionInput {
+  lateMarksCount: number;
+  earlyLeaveMarksCount: number;
+  daysInMonth: number;
+  enableDeduction?: boolean;
+  lateMarksPerDay?: number;
+  earlyMarksPerDay?: number;
+}
+
 export interface CompensationCalculationResult {
   fixedSalary: number;
+  netFixedSalary: number;
+  lateMarksCount: number;
+  earlyLeaveMarksCount: number;
+  attendanceDeductedDays: number;
+  attendanceDeductionAmount: number;
   applicableBusiness: number;
   exemptThreshold: number;
   incentiveEligibleBusiness: number;
@@ -95,6 +109,53 @@ export interface CompensationCalculationResult {
   neededForNextMilestone: number;
   nextMilestoneLabel: string;
   formulaDescription: string;
+}
+
+export function calculateAttendanceDeduction(
+  fixedSalary: number,
+  attendance?: AttendanceDeductionInput | null
+): {
+  lateMarksCount: number;
+  earlyLeaveMarksCount: number;
+  attendanceDeductedDays: number;
+  attendanceDeductionAmount: number;
+  netFixedSalary: number;
+} {
+  const safeFixed = Math.max(0, Math.round(Number(fixedSalary) || 0));
+  if (!attendance || attendance.enableDeduction === false) {
+    return {
+      lateMarksCount: Math.max(0, Math.round(attendance?.lateMarksCount || 0)),
+      earlyLeaveMarksCount: Math.max(0, Math.round(attendance?.earlyLeaveMarksCount || 0)),
+      attendanceDeductedDays: 0,
+      attendanceDeductionAmount: 0,
+      netFixedSalary: safeFixed,
+    };
+  }
+
+  const lateMarksCount = Math.max(0, Math.round(attendance.lateMarksCount || 0));
+  const earlyLeaveMarksCount = Math.max(0, Math.round(attendance.earlyLeaveMarksCount || 0));
+  const latePerDay = Math.max(1, Math.round(attendance.lateMarksPerDay || 5));
+  const earlyPerDay = Math.max(1, Math.round(attendance.earlyMarksPerDay || 5));
+  const daysInMonth = Math.max(28, Math.round(attendance.daysInMonth || 30));
+
+  const lateDeductedDays = Math.floor(lateMarksCount / latePerDay);
+  const earlyDeductedDays = Math.floor(earlyLeaveMarksCount / earlyPerDay);
+  const attendanceDeductedDays = lateDeductedDays + earlyDeductedDays;
+
+  const rawDeduction =
+    safeFixed > 0 && attendanceDeductedDays > 0
+      ? Math.round((safeFixed / daysInMonth) * attendanceDeductedDays)
+      : 0;
+  const attendanceDeductionAmount = Math.min(safeFixed, rawDeduction);
+  const netFixedSalary = Math.max(0, safeFixed - attendanceDeductionAmount);
+
+  return {
+    lateMarksCount,
+    earlyLeaveMarksCount,
+    attendanceDeductedDays,
+    attendanceDeductionAmount,
+    netFixedSalary,
+  };
 }
 
 function formatINRCompact(val: number): string {
@@ -132,9 +193,11 @@ export function calculateEmployeeCompensation(
   rule: IncentiveRuleInput,
   individualBusiness: number,
   companyBusiness: number,
-  bonusAdjustment = 0
+  bonusAdjustment = 0,
+  attendance?: AttendanceDeductionInput | null
 ): CompensationCalculationResult {
   const fixedSalary = Math.max(0, Math.round(Number(rule.fixedSalary) || 0));
+  const att = calculateAttendanceDeduction(fixedSalary, attendance);
   const indBiz = Math.max(0, Math.round(Number(individualBusiness) || 0));
   const compBiz = Math.max(0, Math.round(Number(companyBusiness) || 0));
   const applicableBusiness = rule.incentiveScope === 'company' ? compBiz : indBiz;
@@ -171,6 +234,11 @@ export function calculateEmployeeCompensation(
 
     return {
       fixedSalary,
+      netFixedSalary: att.netFixedSalary,
+      lateMarksCount: att.lateMarksCount,
+      earlyLeaveMarksCount: att.earlyLeaveMarksCount,
+      attendanceDeductedDays: att.attendanceDeductedDays,
+      attendanceDeductionAmount: att.attendanceDeductionAmount,
       applicableBusiness,
       exemptThreshold,
       incentiveEligibleBusiness,
@@ -179,7 +247,7 @@ export function calculateEmployeeCompensation(
       rewardPerBlock,
       incentiveRateApplied: percentage,
       incentiveAmount,
-      finalTotalAmount: fixedSalary + incentiveAmount + bonus,
+      finalTotalAmount: att.netFixedSalary + incentiveAmount + bonus,
       neededForNextMilestone,
       nextMilestoneLabel,
       formulaDescription,
@@ -205,6 +273,11 @@ export function calculateEmployeeCompensation(
 
   return {
     fixedSalary,
+    netFixedSalary: att.netFixedSalary,
+    lateMarksCount: att.lateMarksCount,
+    earlyLeaveMarksCount: att.earlyLeaveMarksCount,
+    attendanceDeductedDays: att.attendanceDeductedDays,
+    attendanceDeductionAmount: att.attendanceDeductionAmount,
     applicableBusiness,
     exemptThreshold,
     incentiveEligibleBusiness,
@@ -213,7 +286,7 @@ export function calculateEmployeeCompensation(
     rewardPerBlock: 0,
     incentiveRateApplied: percentage,
     incentiveAmount,
-    finalTotalAmount: fixedSalary + incentiveAmount + bonus,
+    finalTotalAmount: att.netFixedSalary + incentiveAmount + bonus,
     neededForNextMilestone,
     nextMilestoneLabel,
     formulaDescription,

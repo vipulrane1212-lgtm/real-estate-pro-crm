@@ -98,6 +98,14 @@ export async function PUT(request: Request) {
         field_option_b_threshold?: number;
         field_option_b_percentage?: number;
         only_incentive_percentage?: number;
+        enable_attendance_deduction?: boolean;
+        office_start_hour?: number;
+        office_start_minute?: number;
+        late_grace_minutes?: number;
+        office_end_hour?: number;
+        office_end_minute?: number;
+        late_marks_per_day?: number;
+        early_marks_per_day?: number;
       };
       employeeUpdates?: Array<{
         employee_id: string;
@@ -143,7 +151,15 @@ export async function PUT(request: Request) {
            field_option_b_threshold = COALESCE($13, field_option_b_threshold),
            field_option_b_percentage = COALESCE($14, field_option_b_percentage),
            only_incentive_percentage = COALESCE($15, only_incentive_percentage),
-           updated_by = $16,
+           enable_attendance_deduction = COALESCE($16, enable_attendance_deduction),
+           office_start_hour = COALESCE($17, office_start_hour),
+           office_start_minute = COALESCE($18, office_start_minute),
+           late_grace_minutes = COALESCE($19, late_grace_minutes),
+           office_end_hour = COALESCE($20, office_end_hour),
+           office_end_minute = COALESCE($21, office_end_minute),
+           late_marks_per_day = COALESCE($22, late_marks_per_day),
+           early_marks_per_day = COALESCE($23, early_marks_per_day),
+           updated_by = $24,
            updated_at = now()`,
         [
           settings.business_source || null,
@@ -161,6 +177,16 @@ export async function PUT(request: Request) {
           settings.field_option_b_threshold ?? null,
           settings.field_option_b_percentage ?? null,
           settings.only_incentive_percentage ?? null,
+          typeof settings.enable_attendance_deduction === 'boolean'
+            ? settings.enable_attendance_deduction
+            : null,
+          settings.office_start_hour ?? null,
+          settings.office_start_minute ?? null,
+          settings.late_grace_minutes ?? null,
+          settings.office_end_hour ?? null,
+          settings.office_end_minute ?? null,
+          settings.late_marks_per_day ?? null,
+          settings.early_marks_per_day ?? null,
           auth.userId,
         ]
       );

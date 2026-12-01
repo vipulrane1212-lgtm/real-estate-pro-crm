@@ -130,6 +130,14 @@ export interface PayrollSettings {
   field_option_b_threshold: number;
   field_option_b_percentage: number;
   only_incentive_percentage: number;
+  enable_attendance_deduction?: boolean;
+  office_start_hour?: number;
+  office_start_minute?: number;
+  late_grace_minutes?: number;
+  office_end_hour?: number;
+  office_end_minute?: number;
+  late_marks_per_day?: number;
+  early_marks_per_day?: number;
   updated_by?: string | null;
   updated_at: string;
 }
@@ -175,6 +183,10 @@ export interface MonthlySalaryRecord {
   needed_for_next_milestone?: number;
   next_milestone_label?: string | null;
   status: 'live' | 'finalized' | 'paid';
+  late_marks_count?: number;
+  early_leave_marks_count?: number;
+  attendance_deducted_days?: number;
+  attendance_deduction_amount?: number;
   paid_at?: string | null;
   finalized_at?: string | null;
   formula_summary?: string;
@@ -659,6 +671,7 @@ export interface AttendanceRecord {
   check_out_address?: string | null;
   status: AttendanceStatus | string;
   is_late: boolean;
+  is_early_leave?: boolean;
   notes: string | null;
   created_at: string;
   employee?: {

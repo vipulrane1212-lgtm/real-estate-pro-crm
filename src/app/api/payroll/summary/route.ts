@@ -46,8 +46,11 @@ export async function GET(request: Request) {
 
     const daysRemainingToClosing = Math.max(0, effectiveClosingDay - istToday.day);
     const totalPayrollFixed = auth.isSuperAdmin
-      ? sanitizedRecords.reduce((sum, r) => sum + r.fixed_salary, 0)
-      : selfRecord?.fixed_salary || 0;
+      ? sanitizedRecords.reduce(
+          (sum, r) => sum + Math.max(0, r.fixed_salary - (r.attendance_deduction_amount || 0)),
+          0
+        )
+      : Math.max(0, (selfRecord?.fixed_salary || 0) - (selfRecord?.attendance_deduction_amount || 0));
     const totalPayrollIncentive = auth.isSuperAdmin
       ? sanitizedRecords.reduce((sum, r) => sum + r.incentive_amount, 0)
       : selfRecord?.incentive_amount || 0;

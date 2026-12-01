@@ -160,6 +160,38 @@ async function ensurePayrollStructuresMigrated(): Promise<void> {
           AND (u.email = 'priyanka@diksharealestate.com' OR e.compensation_tier = 'management');
       `);
     }
+    const attColCheck = await query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'payroll_settings'
+         AND column_name = 'enable_attendance_deduction'
+       LIMIT 1`
+    );
+
+    if (attColCheck.length === 0) {
+      await query(`
+        ALTER TABLE public.attendance
+          ADD COLUMN IF NOT EXISTS is_early_leave BOOLEAN NOT NULL DEFAULT false;
+
+        ALTER TABLE public.payroll_settings
+          ADD COLUMN IF NOT EXISTS enable_attendance_deduction BOOLEAN NOT NULL DEFAULT true,
+          ADD COLUMN IF NOT EXISTS office_start_hour INTEGER NOT NULL DEFAULT 10,
+          ADD COLUMN IF NOT EXISTS office_start_minute INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS late_grace_minutes INTEGER NOT NULL DEFAULT 15,
+          ADD COLUMN IF NOT EXISTS office_end_hour INTEGER NOT NULL DEFAULT 19,
+          ADD COLUMN IF NOT EXISTS office_end_minute INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS late_marks_per_day INTEGER NOT NULL DEFAULT 5,
+          ADD COLUMN IF NOT EXISTS early_marks_per_day INTEGER NOT NULL DEFAULT 5;
+
+        ALTER TABLE public.monthly_salary_records
+          ADD COLUMN IF NOT EXISTS late_marks_count INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS early_leave_marks_count INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS attendance_deducted_days INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS attendance_deduction_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
+      `);
+    }
+
     payrollSchemaChecked = true;
   } catch (err) {
     console.warn('Auto payroll schema upgrade check skipped:', err);
@@ -189,6 +221,14 @@ export async function getPayrollSettings(): Promise<PayrollSettings> {
       field_option_b_threshold: Number(s.field_option_b_threshold ?? 100000),
       field_option_b_percentage: Number(s.field_option_b_percentage ?? 10),
       only_incentive_percentage: Number(s.only_incentive_percentage ?? 25),
+      enable_attendance_deduction: s.enable_attendance_deduction !== false,
+      office_start_hour: Number(s.office_start_hour ?? 10),
+      office_start_minute: Number(s.office_start_minute ?? 0),
+      late_grace_minutes: Number(s.late_grace_minutes ?? 15),
+      office_end_hour: Number(s.office_end_hour ?? 19),
+      office_end_minute: Number(s.office_end_minute ?? 0),
+      late_marks_per_day: Number(s.late_marks_per_day ?? 5),
+      early_marks_per_day: Number(s.early_marks_per_day ?? 5),
     };
   }
 
@@ -210,6 +250,14 @@ export async function getPayrollSettings(): Promise<PayrollSettings> {
     field_option_b_threshold: 100000,
     field_option_b_percentage: 10,
     only_incentive_percentage: 25,
+    enable_attendance_deduction: true,
+    office_start_hour: 10,
+    office_start_minute: 0,
+    late_grace_minutes: 15,
+    office_end_hour: 19,
+    office_end_minute: 0,
+    late_marks_per_day: 5,
+    early_marks_per_day: 5,
     updated_at: new Date().toISOString(),
   };
 }
@@ -434,6 +482,33 @@ export async function computeLiveMonthPayroll(
   const activeSettings = settings || (await getPayrollSettings());
   const agg = await aggregateMonthBusiness(monthYear, activeSettings.business_source, includeDemo);
   const emps = await fetchPayrollEmployees(true);
+  const { daysInMonth } = getMonthBounds(monthYear);
+
+  const attDemoFilter = includeDemo ? '' : 'AND (a.is_demo IS FALSE OR a.is_demo IS NULL)';
+  const attendanceRows = await query<{
+    employee_id: string;
+    late_cnt: string;
+    early_cnt: string;
+  }>(
+    `SELECT
+       a.employee_id,
+       COUNT(*) FILTER (WHERE a.is_late = true OR a.status = 'late')::text AS late_cnt,
+       COUNT(*) FILTER (WHERE a.is_early_leave = true)::text AS early_cnt
+     FROM public.attendance a
+     WHERE TO_CHAR(a.date, 'YYYY-MM') = $1
+       ${attDemoFilter}
+     GROUP BY a.employee_id`,
+    [monthYear]
+  );
+  const attMap = new Map(
+    attendanceRows.map((a) => [
+      a.employee_id,
+      {
+        lateMarksCount: parseInt(a.late_cnt || '0', 10),
+        earlyLeaveMarksCount: parseInt(a.early_cnt || '0', 10),
+      },
+    ])
+  );
 
   const existingSnapshots = await query<{
     employee_id: string;
@@ -457,6 +532,7 @@ export async function computeLiveMonthPayroll(
     const indBiz = agg.byEmployeeBusiness[emp.id] || 0;
     const compBiz = agg.totalCompanyBusiness;
     const bonusAdj = existing ? Number(existing.bonus_adjustment || 0) : 0;
+    const empAtt = attMap.get(emp.id) || { lateMarksCount: 0, earlyLeaveMarksCount: 0 };
 
     const calc = calculateEmployeeCompensation(
       {
@@ -471,7 +547,15 @@ export async function computeLiveMonthPayroll(
       },
       indBiz,
       compBiz,
-      bonusAdj
+      bonusAdj,
+      {
+        lateMarksCount: empAtt.lateMarksCount,
+        earlyLeaveMarksCount: empAtt.earlyLeaveMarksCount,
+        daysInMonth,
+        enableDeduction: activeSettings.enable_attendance_deduction !== false,
+        lateMarksPerDay: activeSettings.late_marks_per_day ?? 5,
+        earlyMarksPerDay: activeSettings.early_marks_per_day ?? 5,
+      }
     );
 
     return {
@@ -500,6 +584,10 @@ export async function computeLiveMonthPayroll(
       needed_for_next_milestone: calc.neededForNextMilestone,
       next_milestone_label: calc.nextMilestoneLabel,
       status: existing?.status || 'live',
+      late_marks_count: calc.lateMarksCount,
+      early_leave_marks_count: calc.earlyLeaveMarksCount,
+      attendance_deducted_days: calc.attendanceDeductedDays,
+      attendance_deduction_amount: calc.attendanceDeductionAmount,
       paid_at: existing?.paid_at || null,
       finalized_at: existing?.finalized_at || null,
       formula_summary: calc.formulaDescription,
@@ -533,7 +621,10 @@ export async function finalizeMonthSnapshot(
   const settings = await getPayrollSettings();
   const { agg, records } = await computeLiveMonthPayroll(monthYear, includeDemo, settings);
 
-  const totalPayrollFixed = records.reduce((sum, r) => sum + r.fixed_salary, 0);
+  const totalPayrollFixed = records.reduce(
+    (sum, r) => sum + Math.max(0, r.fixed_salary - (r.attendance_deduction_amount || 0)),
+    0
+  );
   const totalPayrollIncentive = records.reduce((sum, r) => sum + r.incentive_amount, 0);
   const totalPayrollPayout = records.reduce((sum, r) => sum + r.final_total_amount, 0);
 
@@ -586,9 +677,11 @@ export async function finalizeMonthSnapshot(
          applicable_business, applicable_threshold, block_size_applied,
          completed_blocks, incentive_rate_applied, incentive_mode_applied,
          incentive_amount, bonus_adjustment, adjustment_note,
-         final_total_amount, rule_snapshot, status, finalized_at, is_demo
+         final_total_amount, rule_snapshot, status, finalized_at, is_demo,
+         late_marks_count, early_leave_marks_count, attendance_deducted_days, attendance_deduction_amount
        ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'finalized', now(), $18
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'finalized', now(), $18,
+         $19, $20, $21, $22
        )
        ON CONFLICT (month_year, employee_id, is_demo) DO UPDATE SET
          compensation_tier = EXCLUDED.compensation_tier,
@@ -602,7 +695,11 @@ export async function finalizeMonthSnapshot(
          incentive_rate_applied = EXCLUDED.incentive_rate_applied,
          incentive_mode_applied = EXCLUDED.incentive_mode_applied,
          incentive_amount = EXCLUDED.incentive_amount,
-         final_total_amount = EXCLUDED.fixed_salary + EXCLUDED.incentive_amount + public.monthly_salary_records.bonus_adjustment,
+         late_marks_count = EXCLUDED.late_marks_count,
+         early_leave_marks_count = EXCLUDED.early_leave_marks_count,
+         attendance_deducted_days = EXCLUDED.attendance_deducted_days,
+         attendance_deduction_amount = EXCLUDED.attendance_deduction_amount,
+         final_total_amount = GREATEST(0, EXCLUDED.fixed_salary - EXCLUDED.attendance_deduction_amount) + EXCLUDED.incentive_amount + public.monthly_salary_records.bonus_adjustment,
          rule_snapshot = EXCLUDED.rule_snapshot,
          status = CASE
            WHEN public.monthly_salary_records.status = 'paid' THEN 'paid'
@@ -629,6 +726,10 @@ export async function finalizeMonthSnapshot(
         r.final_total_amount,
         JSON.stringify(ruleSnapshot),
         includeDemo,
+        r.late_marks_count || 0,
+        r.early_leave_marks_count || 0,
+        r.attendance_deducted_days || 0,
+        r.attendance_deduction_amount || 0,
       ]
     );
   }
@@ -815,7 +916,10 @@ export async function computeOwnerDashboardFinancials(
   const currentCycleBusiness = Math.max(0, Math.round(Number(cycleRows[0]?.total || 0)));
   const officeExpenses = Math.max(0, Math.round(Number(expRows[0]?.total || 0)));
 
-  const payrollFixed = payroll.records.reduce((s, r) => s + r.fixed_salary, 0);
+  const payrollFixed = payroll.records.reduce(
+    (s, r) => s + Math.max(0, r.fixed_salary - (r.attendance_deduction_amount || 0)),
+    0
+  );
   const payrollIncentives = payroll.records.reduce((s, r) => s + r.incentive_amount, 0);
   const payrollBonus = payroll.records.reduce((s, r) => s + r.bonus_adjustment, 0);
 

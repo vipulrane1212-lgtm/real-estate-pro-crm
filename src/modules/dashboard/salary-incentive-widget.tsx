@@ -287,9 +287,16 @@ export function SalaryIncentiveWidget() {
                         ₹0 (Only Incentive)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
-                        {formatINR(rec.fixed_salary)}
-                      </span>
+                      <div>
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
+                          {formatINR(rec.fixed_salary)}
+                        </span>
+                        {(rec.attendance_deduction_amount || 0) > 0 && (
+                          <div className="mt-1 text-[10px] font-semibold text-rose-600">
+                            -{formatINR(rec.attendance_deduction_amount || 0)} ({rec.attendance_deducted_days}d cut: L:{rec.late_marks_count || 0} E:{rec.early_leave_marks_count || 0})
+                          </div>
+                        )}
+                      </div>
                     )}
                   </td>
 

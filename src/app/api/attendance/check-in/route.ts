@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { AttendanceRecord } from '@/lib/supabase/types';
+import { getPayrollSettings } from '@/lib/payroll/monthly-automation';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -65,11 +66,11 @@ export async function POST(request: Request) {
       finalSelfieUrl = `/uploads/attendance/${auth.userId}/${filename}`;
     }
 
-    // 3. Strict Single Check-in Per Day Enforcement
+    // 3. Strict Single Check-in Per Day Enforcement (IST Calendar Date)
     const todayCheck = await query<{ id: string; check_in: string; time_str: string }>(
-      `SELECT id, check_in, TO_CHAR(check_in, 'HH12:MI AM') as time_str 
+      `SELECT id, check_in, TO_CHAR(check_in AT TIME ZONE 'Asia/Kolkata', 'HH12:MI AM') as time_str 
        FROM public.attendance 
-       WHERE employee_id = $1 AND date = CURRENT_DATE`,
+       WHERE employee_id = $1 AND date = (now() AT TIME ZONE 'Asia/Kolkata')::date`,
       [employeeId]
     );
 
@@ -82,14 +83,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Determine On-Time vs Late (Threshold: 10:00 AM IST)
+    // 4. Determine On-Time vs Late (Default: 10:00 AM + 15m Grace = 10:15 AM IST; >= 10:16 AM is Late)
+    const settings = await getPayrollSettings();
+    const startH = Number(settings.office_start_hour ?? 10);
+    const startM = Number(settings.office_start_minute ?? 0);
+    const graceM = Number(settings.late_grace_minutes ?? 15);
+    const cutoffTotalMinutes = startH * 60 + startM + graceM;
+
     const now = new Date();
-    // Convert to Indian Standard Time (UTC+5:30)
-    const istTime = new Date(now.getTime() + (5.5 * 60 * 60 * 1000));
+    const istTime = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
     const istHours = istTime.getUTCHours();
     const istMinutes = istTime.getUTCMinutes();
-    const isLate = istHours > 10 || (istHours === 10 && istMinutes > 0);
+    const checkInTotalMinutes = istHours * 60 + istMinutes;
+
+    const isLate = checkInTotalMinutes > cutoffTotalMinutes;
     const status = isLate ? 'late' : 'present';
+    const cutoffHour12 = Math.floor(cutoffTotalMinutes / 60) % 12 || 12;
+    const cutoffMinStr = String(cutoffTotalMinutes % 60).padStart(2, '0');
+    const cutoffAmPm = Math.floor(cutoffTotalMinutes / 60) >= 12 ? 'PM' : 'AM';
+    const cutoffLabel = `${cutoffHour12}:${cutoffMinStr} ${cutoffAmPm}`;
 
     const finalAddress = address && address.trim() 
       ? address.trim() 
@@ -107,7 +119,7 @@ export async function POST(request: Request) {
         status,
         is_late,
         notes
-      ) VALUES ($1, CURRENT_DATE, now(), $2, $3, $4, $5, $6, $7, $8)
+      ) VALUES ($1, (now() AT TIME ZONE 'Asia/Kolkata')::date, now(), $2, $3, $4, $5, $6, $7, $8)
       ON CONFLICT (employee_id, date) DO UPDATE SET
         check_in = now(),
         check_in_selfie_url = EXCLUDED.check_in_selfie_url,
@@ -127,12 +139,14 @@ export async function POST(request: Request) {
       finalAddress,
       status,
       isLate,
-      notes || (isLate ? 'Checked in late after 10:00 AM' : 'On-time check-in'),
+      notes || (isLate ? `Checked in late (after ${cutoffLabel})` : 'On-time check-in'),
     ]);
 
     return NextResponse.json({
       success: true,
-      message: isLate ? 'Check-in recorded (Marked Late - after 10:00 AM)' : 'Check-in recorded successfully (Present)',
+      message: isLate
+        ? `Check-in recorded (Late Mark — after ${cutoffLabel})`
+        : 'Check-in recorded successfully (Present)',
       attendance: rows[0],
     });
   } catch (err: unknown) {

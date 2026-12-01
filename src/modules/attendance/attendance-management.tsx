@@ -28,6 +28,7 @@ interface AttendanceSummary {
   total: number;
   present: number;
   late: number;
+  earlyLeave?: number;
   absent: number;
 }
 
@@ -861,7 +862,7 @@ export function AttendanceManagement() {
                                         : '—'}
                                     </span>
                                     {isLate && (
-                                      <span className="text-[10px] text-amber-700 font-medium">After 10:00 AM</span>
+                                      <span className="text-[10px] text-amber-700 font-medium">After 10:15 AM</span>
                                     )}
                                   </div>
                                 </div>
@@ -912,6 +913,11 @@ export function AttendanceManagement() {
                                         ? new Date(rec.check_out).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
                                         : 'Pending'}
                                     </span>
+                                    {rec.is_early_leave && (
+                                      <span className="text-[10px] text-rose-700 font-medium block">
+                                        Early Leave (&lt; 7:00 PM)
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </td>

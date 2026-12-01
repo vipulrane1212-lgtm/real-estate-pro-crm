@@ -501,7 +501,18 @@ export function SalaryHistoryView() {
                         {rec.fixed_salary === 0 ? (
                           <span className="text-emerald-700 font-semibold">₹0 (Only Incentive)</span>
                         ) : (
-                          formatINR(rec.fixed_salary)
+                          <div>
+                            <div>{formatINR(rec.fixed_salary)}</div>
+                            {(rec.attendance_deduction_amount || 0) > 0 ? (
+                              <div className="text-[10px] font-semibold text-rose-600">
+                                -{formatINR(rec.attendance_deduction_amount || 0)} ({rec.attendance_deducted_days}d cut)
+                              </div>
+                            ) : ((rec.late_marks_count || 0) > 0 || (rec.early_leave_marks_count || 0) > 0) ? (
+                              <div className="text-[10px] font-normal text-slate-400">
+                                Late: {rec.late_marks_count || 0}/5 • Early: {rec.early_leave_marks_count || 0}/5
+                              </div>
+                            ) : null}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right">

@@ -92,6 +92,7 @@ export async function GET(request: Request) {
         a.check_out_address,
         a.status,
         a.is_late,
+        COALESCE(a.is_early_leave, false) as is_early_leave,
         a.notes,
         a.created_at,
         json_build_object(
@@ -115,9 +116,11 @@ export async function GET(request: Request) {
     // Compute Summary metrics
     let presentCount = 0;
     let lateCount = 0;
+    let earlyLeaveCount = 0;
     let absentCount = 0;
 
     rows.forEach((r) => {
+      if (r.is_early_leave) earlyLeaveCount++;
       if (r.status === 'present') presentCount++;
       else if (r.status === 'late' || r.is_late) lateCount++;
       else if (r.status === 'absent') absentCount++;
@@ -130,6 +133,7 @@ export async function GET(request: Request) {
         total: rows.length,
         present: presentCount,
         late: lateCount,
+        earlyLeave: earlyLeaveCount,
         absent: absentCount,
       },
     });

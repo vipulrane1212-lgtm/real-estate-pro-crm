@@ -333,6 +333,129 @@ export function SalaryIncentiveSettings() {
             </div>
           </div>
 
+          {/* Office Timing & Automatic Attendance Deduction Policy */}
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-slate-900">
+                  Office Timing &amp; Automatic Salary Deduction Policy (IST)
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Default: 10:00 AM – 7:00 PM &bull; 15m Grace (10:16 AM = Late Mark) &bull; &lt; 7:00 PM = Early Leaving &bull; 5 Marks = 1 Full Day Salary Deducted
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.enable_attendance_deduction !== false}
+                  onChange={(e) =>
+                    setSettings({ ...settings, enable_attendance_deduction: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-amber-600"
+                />
+                Enable Auto Deduction
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div>
+                <label className="text-[10px] font-semibold text-slate-600 block">Office Start (Hr:Min)</label>
+                <div className="mt-1 flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={settings.office_start_hour ?? 10}
+                    onChange={(e) =>
+                      setSettings({ ...settings, office_start_hour: Number(e.target.value) })
+                    }
+                    className="w-14 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                  />
+                  <span>:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={settings.office_start_minute ?? 0}
+                    onChange={(e) =>
+                      setSettings({ ...settings, office_start_minute: Number(e.target.value) })
+                    }
+                    className="w-14 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-semibold text-slate-600 block">Grace Minutes</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={settings.late_grace_minutes ?? 15}
+                  onChange={(e) =>
+                    setSettings({ ...settings, late_grace_minutes: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-semibold text-slate-600 block">Office End (24h Hr:Min)</label>
+                <div className="mt-1 flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={settings.office_end_hour ?? 19}
+                    onChange={(e) =>
+                      setSettings({ ...settings, office_end_hour: Number(e.target.value) })
+                    }
+                    className="w-14 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                  />
+                  <span>:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={settings.office_end_minute ?? 0}
+                    onChange={(e) =>
+                      setSettings({ ...settings, office_end_minute: Number(e.target.value) })
+                    }
+                    className="w-14 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-semibold text-slate-600 block">Late Marks / 1 Day Cut</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={settings.late_marks_per_day ?? 5}
+                  onChange={(e) =>
+                    setSettings({ ...settings, late_marks_per_day: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-semibold text-slate-600 block">Early Marks / 1 Day Cut</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={settings.early_marks_per_day ?? 5}
+                  onChange={(e) =>
+                    setSettings({ ...settings, early_marks_per_day: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                />
+              </div>
+            </div>
+          </div>
+
           {showTemplateDefaults && (
             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
               <div className="flex items-center justify-between">

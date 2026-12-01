@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { AttendanceRecord } from '@/lib/supabase/types';
+import { getPayrollSettings } from '@/lib/payroll/monthly-automation';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -65,11 +66,11 @@ export async function POST(request: Request) {
       finalSelfieUrl = `/uploads/attendance/${auth.userId}/${filename}`;
     }
 
-    // 3. Verify Today's Check-in Record
+    // 3. Verify Today's Check-in Record (IST Calendar Date)
     const todayCheck = await query<{ id: string; check_in: string; check_out: string; out_time_str: string }>(
-      `SELECT id, check_in, check_out, TO_CHAR(check_out, 'HH12:MI AM') as out_time_str 
+      `SELECT id, check_in, check_out, TO_CHAR(check_out AT TIME ZONE 'Asia/Kolkata', 'HH12:MI AM') as out_time_str 
        FROM public.attendance 
-       WHERE employee_id = $1 AND date = CURRENT_DATE`,
+       WHERE employee_id = $1 AND date = (now() AT TIME ZONE 'Asia/Kolkata')::date`,
       [employeeId]
     );
 
@@ -87,6 +88,19 @@ export async function POST(request: Request) {
       );
     }
 
+    // 4. Determine Early Leaving (Default: before 7:00 PM / 19:00 IST)
+    const settings = await getPayrollSettings();
+    const endH = Number(settings.office_end_hour ?? 19);
+    const endM = Number(settings.office_end_minute ?? 0);
+    const endTotalMinutes = endH * 60 + endM;
+
+    const now = new Date();
+    const istTime = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    const istHours = istTime.getUTCHours();
+    const istMinutes = istTime.getUTCMinutes();
+    const checkOutTotalMinutes = istHours * 60 + istMinutes;
+    const isEarlyLeave = checkOutTotalMinutes < endTotalMinutes;
+
     const finalAddress = address && address.trim() 
       ? address.trim() 
       : `GPS: ${Number(latitude).toFixed(5)}, ${Number(longitude).toFixed(5)}`;
@@ -98,8 +112,9 @@ export async function POST(request: Request) {
           check_out_latitude = $2,
           check_out_longitude = $3,
           check_out_address = $4,
-          notes = COALESCE($5::text, notes)
-      WHERE id = $6
+          is_early_leave = $5,
+          notes = COALESCE($6::text, notes)
+      WHERE id = $7
       RETURNING *
     `;
 
@@ -108,13 +123,16 @@ export async function POST(request: Request) {
       Number(latitude),
       Number(longitude),
       finalAddress,
+      isEarlyLeave,
       notes || null,
       todayCheck[0].id,
     ]);
 
     return NextResponse.json({
       success: true,
-      message: 'Check-out recorded successfully',
+      message: isEarlyLeave
+        ? 'Check-out recorded (Early Leaving Mark — before 7:00 PM)'
+        : 'Check-out recorded successfully',
       attendance: rows[0],
     });
   } catch (err: unknown) {
