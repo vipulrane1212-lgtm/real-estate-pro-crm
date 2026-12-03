@@ -37,7 +37,6 @@ export function NeuralMonitorView() {
   } | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
-  const [mode, setMode] = useState<'live' | 'pipeline' | 'bottlenecks'>('live');
   const [fullTeam, setFullTeam] = useState(true);
   const [selectedNode, setSelectedNode] = useState<NeuralNode | null>(null);
   const [filterHealth, setFilterHealth] = useState<'all' | 'thriving' | 'critical'>('all');
@@ -46,7 +45,7 @@ export function NeuralMonitorView() {
   const fetchGraphData = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(`/api/neural/graph?mode=${mode}&full_team=${fullTeam}`);
+      const res = await fetch(`/api/neural/graph?mode=live&full_team=${fullTeam}`);
       if (res.ok) {
         const data = await res.json();
         const loadedNodes: NeuralNode[] = data.nodes || [];
@@ -73,7 +72,7 @@ export function NeuralMonitorView() {
     const handleToggle = () => fetchGraphData();
     window.addEventListener('diksha_demo_toggle', handleToggle);
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [mode, fullTeam]);
+  }, [fullTeam]);
 
   // Filter nodes if user clicked Thriving or Critical filter
   const displayedNodes = useMemo(() => {
@@ -190,41 +189,12 @@ export function NeuralMonitorView() {
       {/* CONTROL TOOLBAR (White & Clean, Zero Horizontal Overflow) */}
       {/* ========================================================= */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-slate-200 p-3 rounded-xl text-xs text-slate-800 shadow-sm min-w-0">
-        {/* Mode Switcher */}
+        {/* Mode Indicator */}
         <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar max-w-full">
-          <button
-            onClick={() => setMode('live')}
-            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
-              mode === 'live'
-                ? 'bg-amber-500 text-white font-bold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
+          <div className="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-md bg-amber-500 text-white font-bold shadow-xs">
             <Zap className="w-3.5 h-3.5 shrink-0" />
             Live Activity Energy
-          </button>
-          <button
-            onClick={() => setMode('pipeline')}
-            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
-              mode === 'pipeline'
-                ? 'bg-amber-500 text-white font-bold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-            Pipeline & Deal Size
-          </button>
-          <button
-            onClick={() => setMode('bottlenecks')}
-            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
-              mode === 'bottlenecks'
-                ? 'bg-red-600 text-white font-bold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            Bottleneck Radar
-          </button>
+          </div>
         </div>
 
         {/* Filter Badges & View Options */}
