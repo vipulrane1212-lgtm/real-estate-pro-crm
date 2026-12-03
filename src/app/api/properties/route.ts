@@ -11,8 +11,24 @@ import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
 
 export const dynamic = 'force-dynamic';
 
+let propertyOffCrmChecked = false;
+async function ensurePropertyOffCrmColumns() {
+  if (propertyOffCrmChecked) return;
+  try {
+    await query(`
+      ALTER TABLE public.properties
+        ADD COLUMN IF NOT EXISTS off_crm_agent_name TEXT DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS off_crm_agent_phone TEXT DEFAULT NULL;
+    `);
+    propertyOffCrmChecked = true;
+  } catch (err) {
+    console.warn('Auto property off_crm_agent schema check skipped:', err);
+  }
+}
+
 export async function GET(request: Request) {
   try {
+    await ensurePropertyOffCrmColumns();
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -76,7 +92,7 @@ export async function GET(request: Request) {
       const searchIndex = params.length;
       conditions.push(
         canSeeOwnerContacts
-          ? `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex} OR p.owner_name ILIKE $${searchIndex})`
+          ? `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex} OR p.owner_name ILIKE $${searchIndex} OR p.off_crm_agent_name ILIKE $${searchIndex})`
           : `(p.title ILIKE $${searchIndex} OR p.property_code ILIKE $${searchIndex} OR p.location ILIKE $${searchIndex} OR p.address ILIKE $${searchIndex} OR p.bhk ILIKE $${searchIndex})`
       );
     }
@@ -110,6 +126,8 @@ export async function GET(request: Request) {
         p.view_360_url,
         p.owner_name,
         p.owner_phone,
+        p.off_crm_agent_name,
+        p.off_crm_agent_phone,
         COALESCE(p.amenities, '[]'::jsonb) as amenities,
         p.created_at,
         p.updated_at,
@@ -139,6 +157,8 @@ export async function GET(request: Request) {
       amenities: Array.isArray(r.amenities) ? r.amenities : [],
       owner_name: canSeeOwnerContacts ? r.owner_name : null,
       owner_phone: canSeeOwnerContacts ? r.owner_phone : null,
+      off_crm_agent_name: canSeeOwnerContacts ? (r.off_crm_agent_name || null) : null,
+      off_crm_agent_phone: canSeeOwnerContacts ? (r.off_crm_agent_phone || null) : null,
       assigned_agent:
         r.assigned_agent_id && (canSeeTeamAgents || r.assigned_agent_id === auth.employeeId)
           ? r.assigned_agent
@@ -185,6 +205,8 @@ export async function POST(request: Request) {
     const view_360_url = body.view_360_url || body.view360Url;
     const owner_name = body.owner_name || body.ownerName;
     const owner_phone = body.owner_phone || body.ownerPhone;
+    const off_crm_agent_name = body.off_crm_agent_name ?? body.offCrmAgentName;
+    const off_crm_agent_phone = body.off_crm_agent_phone ?? body.offCrmAgentPhone;
     const description = body.description;
     const amenities = body.amenities || [];
     const assigned_agent_id = body.assigned_agent_id || body.assignedAgentId;
@@ -210,6 +232,7 @@ export async function POST(request: Request) {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const property_code = body.property_code || `DK-${property_type.substring(0, 3).toUpperCase()}-${randomSuffix}`;
 
+    await ensurePropertyOffCrmColumns();
     const insertSql = `
       INSERT INTO public.properties (
         property_code,
@@ -234,9 +257,11 @@ export async function POST(request: Request) {
         view_360_url,
         owner_name,
         owner_phone,
+        off_crm_agent_name,
+        off_crm_agent_phone,
         amenities,
         assigned_agent_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
       RETURNING *
     `;
 
@@ -263,6 +288,8 @@ export async function POST(request: Request) {
       view_360_url?.trim() || null,
       owner_name?.trim() || null,
       owner_phone?.trim() || null,
+      off_crm_agent_name?.trim() || null,
+      off_crm_agent_phone?.trim() || null,
       JSON.stringify(Array.isArray(amenities) ? amenities : []),
       assigned_agent_id || auth.employeeId || null,
     ]);

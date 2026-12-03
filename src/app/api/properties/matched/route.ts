@@ -198,6 +198,8 @@ Interested in scheduling a site visit? Reply to this message or call our executi
             amenities: Array.isArray(p.amenities) ? p.amenities : [],
             owner_name: canSeeOwnerContacts ? p.owner_name : null,
             owner_phone: canSeeOwnerContacts ? p.owner_phone : null,
+            off_crm_agent_name: canSeeOwnerContacts ? (p.off_crm_agent_name || null) : null,
+            off_crm_agent_phone: canSeeOwnerContacts ? (p.off_crm_agent_phone || null) : null,
             assigned_agent:
               p.assigned_agent_id && (canSeeAll || p.assigned_agent_id === auth.employeeId)
                 ? p.assigned_agent

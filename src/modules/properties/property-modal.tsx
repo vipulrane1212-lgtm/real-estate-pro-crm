@@ -106,6 +106,8 @@ export function PropertyModal({
     description: '',
     ownerName: '',
     ownerPhone: '',
+    offCrmAgentName: '',
+    offCrmAgentPhone: '',
     videoUrl: '',
     documentUrl: '',
     view360Url: '',
@@ -178,6 +180,8 @@ export function PropertyModal({
         description: property.description || '',
         ownerName: property.owner_name || '',
         ownerPhone: property.owner_phone || '',
+        offCrmAgentName: property.off_crm_agent_name || '',
+        offCrmAgentPhone: property.off_crm_agent_phone || '',
         videoUrl: property.video_url || '',
         documentUrl: property.document_url || '',
         view360Url: property.view_360_url || '',
@@ -205,6 +209,8 @@ export function PropertyModal({
         description: '',
         ownerName: '',
         ownerPhone: '',
+        offCrmAgentName: '',
+        offCrmAgentPhone: '',
         videoUrl: '',
         documentUrl: '',
         view360Url: '',
@@ -443,6 +449,10 @@ export function PropertyModal({
         ownerName: formData.ownerName,
         owner_phone: formData.ownerPhone,
         ownerPhone: formData.ownerPhone,
+        off_crm_agent_name: formData.offCrmAgentName || null,
+        offCrmAgentName: formData.offCrmAgentName || null,
+        off_crm_agent_phone: formData.offCrmAgentPhone || null,
+        offCrmAgentPhone: formData.offCrmAgentPhone || null,
         photos: formData.photos,
         videos: formData.videos,
         video_url: formData.videoUrl || (formData.videos[0]?.url || null),
@@ -711,6 +721,47 @@ export function PropertyModal({
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        {/* Section 4B: Off-CRM / External Agent Details (Optional) */}
+        <div className="rounded-lg border border-amber-200/80 bg-amber-50/40 p-3 space-y-2.5">
+          <div>
+            <span className="text-xs font-semibold text-slate-800 block">
+              Off-CRM / External Agent Details (Optional — Owner Record Only)
+            </span>
+            <span className="text-[11px] text-slate-500">
+              If this property came through an outside broker or friend in the business, record their contact here (hidden from employees).
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-700">Off-CRM Agent / Partner Name</label>
+              <div className="relative mt-1">
+                <User className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={formData.offCrmAgentName}
+                  onChange={(e) => setFormData({ ...formData, offCrmAgentName: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-hidden bg-white"
+                  placeholder="e.g. Rajesh Broker (Outside Partner)"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">Off-CRM Agent Phone</label>
+              <div className="relative mt-1">
+                <Phone className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="tel"
+                  value={formData.offCrmAgentPhone}
+                  onChange={(e) => setFormData({ ...formData, offCrmAgentPhone: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-hidden bg-white"
+                  placeholder="+91 98390 54321"
+                />
+              </div>
+            </div>
           </div>
         </div>
 

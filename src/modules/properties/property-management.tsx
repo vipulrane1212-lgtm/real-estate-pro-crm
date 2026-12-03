@@ -766,7 +766,7 @@ export function PropertyManagement() {
                   <th className="px-4 py-3">Location</th>
                   <th className="px-4 py-3">Media (Rooms/Videos)</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Owner Contact</th>
+                  {isOwner && <th className="px-4 py-3">Owner / Off-CRM Contact</th>}
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -866,10 +866,17 @@ export function PropertyManagement() {
                           {p.status}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        <div>{p.owner_name || 'N/A'}</div>
-                        <div className="text-[11px] text-slate-400">{p.owner_phone || ''}</div>
-                      </td>
+                      {isOwner && (
+                        <td className="px-4 py-3 text-slate-500">
+                          <div>{p.owner_name || 'N/A'}</div>
+                          {p.owner_phone && <div className="text-[11px] text-slate-400">{p.owner_phone}</div>}
+                          {p.off_crm_agent_name && (
+                            <div className="mt-1 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-1.5 py-0.5 inline-block">
+                              Ext: {p.off_crm_agent_name}{p.off_crm_agent_phone ? ` (${p.off_crm_agent_phone})` : ''}
+                            </div>
+                          )}
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button

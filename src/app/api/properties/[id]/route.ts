@@ -49,6 +49,8 @@ export async function GET(
         p.view_360_url,
         p.owner_name,
         p.owner_phone,
+        p.off_crm_agent_name,
+        p.off_crm_agent_phone,
         COALESCE(p.amenities, '[]'::jsonb) as amenities,
         p.created_at,
         p.updated_at,
@@ -86,6 +88,8 @@ export async function GET(
       amenities: Array.isArray(r.amenities) ? r.amenities : [],
       owner_name: canSeeOwnerContacts ? r.owner_name : null,
       owner_phone: canSeeOwnerContacts ? r.owner_phone : null,
+      off_crm_agent_name: canSeeOwnerContacts ? (r.off_crm_agent_name || null) : null,
+      off_crm_agent_phone: canSeeOwnerContacts ? (r.off_crm_agent_phone || null) : null,
       assigned_agent:
         r.assigned_agent_id && (canSeeTeamAgents || r.assigned_agent_id === auth.employeeId)
           ? r.assigned_agent
@@ -145,6 +149,8 @@ export async function PUT(
     const view_360_url = (body.view_360_url !== undefined ? body.view_360_url : body.view360Url) !== undefined ? (body.view_360_url ?? body.view360Url) : existing.view_360_url;
     const owner_name = (body.owner_name !== undefined ? body.owner_name : body.ownerName) !== undefined ? (body.owner_name ?? body.ownerName) : existing.owner_name;
     const owner_phone = (body.owner_phone !== undefined ? body.owner_phone : body.ownerPhone) !== undefined ? (body.owner_phone ?? body.ownerPhone) : existing.owner_phone;
+    const off_crm_agent_name = (body.off_crm_agent_name !== undefined ? body.off_crm_agent_name : body.offCrmAgentName) !== undefined ? (body.off_crm_agent_name ?? body.offCrmAgentName) : existing.off_crm_agent_name;
+    const off_crm_agent_phone = (body.off_crm_agent_phone !== undefined ? body.off_crm_agent_phone : body.offCrmAgentPhone) !== undefined ? (body.off_crm_agent_phone ?? body.offCrmAgentPhone) : existing.off_crm_agent_phone;
     const amenities = body.amenities !== undefined ? body.amenities : existing.amenities;
     const assigned_agent_id = (body.assigned_agent_id !== undefined ? body.assigned_agent_id : body.assignedAgentId) !== undefined ? (body.assigned_agent_id ?? body.assignedAgentId) : existing.assigned_agent_id;
 
@@ -170,10 +176,12 @@ export async function PUT(
         view_360_url = $17,
         owner_name = $18,
         owner_phone = $19,
-        amenities = $20,
-        assigned_agent_id = $21,
+        off_crm_agent_name = $20,
+        off_crm_agent_phone = $21,
+        amenities = $22,
+        assigned_agent_id = $23,
         updated_at = now()
-      WHERE id = $22
+      WHERE id = $24
       RETURNING *
     `;
 
@@ -197,6 +205,8 @@ export async function PUT(
       view_360_url?.trim() || null,
       owner_name?.trim() || null,
       owner_phone?.trim() || null,
+      off_crm_agent_name?.trim() || null,
+      off_crm_agent_phone?.trim() || null,
       JSON.stringify(Array.isArray(amenities) ? amenities : []),
       assigned_agent_id || null,
       id,

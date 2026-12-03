@@ -359,6 +359,8 @@ export interface Property {
   view_360_url: string | null;
   owner_name: string | null;
   owner_phone: string | null;
+  off_crm_agent_name?: string | null;
+  off_crm_agent_phone?: string | null;
   amenities: string[];
   created_at: string;
   updated_at: string;
