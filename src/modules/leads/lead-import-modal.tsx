@@ -63,8 +63,23 @@ export function LeadImportModal({ isOpen, onClose, onSuccess }: LeadImportModalP
     onClose();
   };
 
-  const downloadTemplate = () => {
-    window.open('/api/leads/import', '_blank');
+  const downloadTemplate = async () => {
+    try {
+      const res = await fetch('/api/leads/import');
+      if (!res.ok) throw new Error('Failed to download template');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'leads_import_template.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Template download error:', err);
+      alert('Failed to download CSV template');
+    }
   };
 
   const parseCSVText = (text: string): ParsedLeadPreview[] => {

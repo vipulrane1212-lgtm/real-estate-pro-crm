@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const category = searchParams.get('category');
     const employeeId = searchParams.get('employee_id');
 
-    const conditions: string[] = [];
+    const conditions: string[] = ['(ex.is_demo IS FALSE OR ex.is_demo IS NULL)'];
     const params: unknown[] = [];
 
     const canSeeAllExpenses = auth.isSuperAdmin || canAccessModule(auth, 'accounts', 'edit');

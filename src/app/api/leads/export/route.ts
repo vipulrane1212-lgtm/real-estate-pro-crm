@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     const type = searchParams.get('type') || '';
     const location = searchParams.get('location') || '';
 
-    const conditions: string[] = [];
+    const conditions: string[] = ['(l.is_demo IS FALSE OR l.is_demo IS NULL)'];
     const params: unknown[] = [];
 
     const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');

@@ -271,12 +271,30 @@ export function LeadManagement() {
     }
   };
 
-  const handleExportCSV = () => {
-    const params = new URLSearchParams();
-    if (statusFilter !== 'all') params.set('status', statusFilter);
-    if (typeFilter !== 'all') params.set('type', typeFilter);
-    if (locationFilter) params.set('location', locationFilter);
-    window.open(`/api/leads/export?${params.toString()}`, '_blank');
+  const handleExportCSV = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (typeFilter !== 'all') params.set('type', typeFilter);
+      if (locationFilter) params.set('location', locationFilter);
+      const res = await fetch(`/api/leads/export?${params.toString()}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to export leads CSV');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `diksha_leads_export_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      alert(err instanceof Error ? err.message : 'Failed to export leads CSV');
+    }
   };
 
   // Bulk Selection Handlers
