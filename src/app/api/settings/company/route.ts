@@ -85,6 +85,24 @@ export async function PUT(request: Request) {
       if (rows.length) {
         return NextResponse.json({ success: true, settings: rows[0] });
       }
+
+      const inserted = await query<CompanySettings>(
+        `INSERT INTO public.company_settings (company_name, logo_url, phone, whatsapp_number, address, email, website)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING *`,
+        [
+          companyName || 'Diksha Real Estate',
+          logoUrl || null,
+          phone || null,
+          whatsappNumber || null,
+          address || null,
+          email || null,
+          website || null,
+        ]
+      );
+      if (inserted.length) {
+        return NextResponse.json({ success: true, settings: inserted[0] });
+      }
     } catch (dbErr) {
       console.error('Postgres company settings update error:', dbErr);
     }

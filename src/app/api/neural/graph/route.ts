@@ -690,9 +690,7 @@ export async function GET(request: Request) {
           recentCalls: agent.recentCalls,
           upcomingVisits: agent.upcomingVisits,
           hotLeads: agent.hotLeads,
-          deals: agent.deals && agent.deals.length > 0 ? agent.deals : [
-            { title: `${agent.name}'s Active Pipeline`, value: `₹${(agent.pipelineValue / 10000000).toFixed(2)} Cr`, commission: `₹${((agent.pipelineValue * 0.02) / 100000).toFixed(1)} Lakh`, stage: 'Negotiation', status: 'Active' },
-          ],
+          deals: agent.deals || [],
         },
       };
       nodes.push(agentNode);

@@ -37,7 +37,6 @@ export function NeuralMonitorView() {
   } | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
-  const [fullTeam, setFullTeam] = useState(true);
   const [selectedNode, setSelectedNode] = useState<NeuralNode | null>(null);
   const [filterHealth, setFilterHealth] = useState<'all' | 'thriving' | 'critical'>('all');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -45,7 +44,7 @@ export function NeuralMonitorView() {
   const fetchGraphData = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(`/api/neural/graph?mode=live&full_team=${fullTeam}`);
+      const res = await fetch('/api/neural/graph?mode=live&full_team=false');
       if (res.ok) {
         const data = await res.json();
         const loadedNodes: NeuralNode[] = data.nodes || [];
@@ -53,11 +52,9 @@ export function NeuralMonitorView() {
         setLinks(data.links || []);
         setSummary(data.summary || null);
 
-        // Auto-select Deepak Yadav or first agent if nothing selected yet
         if (!selectedNode && loadedNodes.length > 0) {
           const agents = loadedNodes.filter((n) => n.type === 'agent');
-          const deepak = agents.find((a) => a.label.toLowerCase().includes('deepak'));
-          setSelectedNode(deepak || agents[0] || null);
+          setSelectedNode(agents[0] || null);
         }
       }
     } catch (err) {
@@ -69,10 +66,7 @@ export function NeuralMonitorView() {
 
   useEffect(() => {
     fetchGraphData();
-    const handleToggle = () => fetchGraphData();
-    window.addEventListener('diksha_demo_toggle', handleToggle);
-    return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [fullTeam]);
+  }, []);
 
   // Filter nodes if user clicked Thriving or Critical filter
   const displayedNodes = useMemo(() => {
@@ -199,26 +193,6 @@ export function NeuralMonitorView() {
 
         {/* Filter Badges & View Options */}
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {/* Full Team Toggle */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] max-w-full">
-            <button
-              onClick={() => setFullTeam(true)}
-              className={`whitespace-nowrap px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-colors cursor-pointer ${
-                fullTeam ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Full Team (11)
-            </button>
-            <button
-              onClick={() => setFullTeam(false)}
-              className={`whitespace-nowrap px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-colors cursor-pointer ${
-                !fullTeam ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Organic (2)
-            </button>
-          </div>
-
           {/* Quick Filters */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button

@@ -101,7 +101,7 @@ export function LeadDetailDrawer({
   // Follow-up modal
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
 
-  // Phase 3 & 4 modals
+  // Action modals
   const [isCallModalOpen, setIsCallModalOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [isSiteVisitModalOpen, setIsSiteVisitModalOpen] = useState(false);

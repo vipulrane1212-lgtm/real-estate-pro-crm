@@ -606,7 +606,7 @@ export default function SubmitProjectPage() {
                         required
                         value={projectName}
                         onChange={(e) => setProjectName(e.target.value)}
-                        placeholder="e.g. Shalimar OneWorld Phase 2"
+                        placeholder="e.g. Shalimar OneWorld Greens"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-600 focus:ring-1 focus:ring-amber-600 focus:outline-hidden transition"
                       />
                     </div>

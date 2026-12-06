@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/api-auth';
-import { getCrmDemoStatus, resetAllCrmDemoData, seedAllCrmDemoData } from '@/lib/demo/crm-demo-seeder';
+import { getCrmDemoStatus, resetAllCrmDemoData } from '@/lib/demo/crm-demo-seeder';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,13 +54,10 @@ export async function POST(request: Request) {
     }
 
     if (action === 'seed' || action === 'reseed') {
-      const res = await seedAllCrmDemoData();
-      return NextResponse.json({
-        success: true,
-        action: 'seed',
-        seededCounts: res.seededCounts,
-        message: 'Successfully seeded comprehensive demo data across all CRM modules (Leads, Properties, Rentals, Calls, Visits, Attendance, Expenses, Deals, Documents).',
-      });
+      return NextResponse.json(
+        { error: 'Demo data seeding is disabled in production.' },
+        { status: 410 }
+      );
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });

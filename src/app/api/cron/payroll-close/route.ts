@@ -23,9 +23,8 @@ async function handleCron(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Close & reconcile both production and demo ledgers cleanly
+    // Close & reconcile production ledger cleanly
     const prodRes = await ensureMonthlyRolloverAndClosing(false);
-    const demoRes = await ensureMonthlyRolloverAndClosing(true);
 
     return NextResponse.json({
       success: true,
@@ -33,7 +32,6 @@ async function handleCron(request: Request) {
       monthYear: prodRes.istToday.monthYear,
       effectiveClosingDay: prodRes.effectiveClosingDay,
       productionClosedThisCycle: prodRes.isCurrentMonthFinalized,
-      demoClosedThisCycle: demoRes.isCurrentMonthFinalized,
     });
   } catch (err: unknown) {
     console.error('Payroll cron close error:', err);

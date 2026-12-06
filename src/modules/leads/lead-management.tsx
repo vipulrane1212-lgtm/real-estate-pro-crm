@@ -759,7 +759,7 @@ export function LeadManagement() {
                             isSelected ? 'border-amber-500 ring-2 ring-amber-400/40' : 'border-slate-200'
                           }`}
                         >
-                          {/* Selection Checkbox & DEMO / Source Badges */}
+                          {/* Selection Checkbox & Source Badge */}
                           <div className="flex items-center justify-between gap-1 mb-2">
                             <div className="flex items-center gap-1.5" onClick={(e) => toggleSelectLead(lead.id, e)}>
                               <button

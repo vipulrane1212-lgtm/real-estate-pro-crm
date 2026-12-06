@@ -4,7 +4,7 @@ import { query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const auth = await getAuthContext();
     if (!auth) {
@@ -14,6 +14,13 @@ export async function GET() {
     if (!auth.isSuperAdmin) {
       return NextResponse.json({ error: 'Forbidden: Super Admin access required' }, { status: 403 });
     }
+
+    const fwdProto = request.headers.get('x-forwarded-proto') || 'https';
+    const fwdHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (fwdHost ? `${fwdProto}://${fwdHost}` : new URL(request.url).origin)
+    ).replace(/\/+$/, '');
 
     // Query DB configs if any
     const dbConfigs = await query<{
@@ -45,7 +52,7 @@ export async function GET() {
         category: 'Social Ads',
         connected: isMetaConnected,
         codeReady: true,
-        webhookUrl: 'http://localhost:3000/api/webhooks/meta-leads',
+        webhookUrl: `${baseUrl}/api/webhooks/meta-leads`,
         requiredEnv: ['META_APP_SECRET', 'META_PAGE_ACCESS_TOKEN', 'META_VERIFY_TOKEN'],
         requirementNotice: "Needs Diksha's Facebook Page + Meta business verification",
         lastSync: configMap['meta_lead_ads']?.last_sync_at || null,
@@ -57,7 +64,7 @@ export async function GET() {
         category: 'Property Portals',
         connected: isHousingConnected,
         codeReady: true,
-        webhookUrl: 'http://localhost:3000/api/integrations/housing/sync',
+        webhookUrl: `${baseUrl}/api/integrations/housing/sync`,
         requiredEnv: ['HOUSING_API_ID', 'HOUSING_API_KEY'],
         requirementNotice: 'Ask your Housing.com manager to enable API access for your account',
         lastSync: configMap['housing']?.last_sync_at || null,
@@ -70,9 +77,9 @@ export async function GET() {
         connected: false,
         codeReady: false,
         comingNext: true,
-        webhookUrl: 'http://localhost:3000/api/webhooks/google-leads',
+        webhookUrl: `${baseUrl}/api/webhooks/google-leads`,
         requiredEnv: ['GOOGLE_ADS_WEBHOOK_KEY'],
-        requirementNotice: 'Coming next — needs account setup and cloud deployment (webhooks cannot reach localhost)',
+        requirementNotice: 'Coming next — requires Google Ads webhook key configuration',
         lastSync: null,
         lastError: null,
       },
@@ -83,9 +90,9 @@ export async function GET() {
         connected: false,
         codeReady: false,
         comingNext: true,
-        webhookUrl: 'http://localhost:3000/api/webhooks/whatsapp',
+        webhookUrl: `${baseUrl}/api/webhooks/whatsapp`,
         requiredEnv: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_VERIFY_TOKEN'],
-        requirementNotice: 'Coming next — needs Meta WhatsApp Business verification and cloud deployment',
+        requirementNotice: 'Coming next — needs Meta WhatsApp Business verification',
         lastSync: null,
         lastError: null,
       },
@@ -96,7 +103,7 @@ export async function GET() {
         connected: false,
         codeReady: false,
         comingNext: true,
-        webhookUrl: 'http://localhost:3000/api/webhooks/instagram',
+        webhookUrl: `${baseUrl}/api/webhooks/instagram`,
         requiredEnv: ['INSTAGRAM_PAGE_ID', 'INSTAGRAM_ACCESS_TOKEN'],
         requirementNotice: 'Coming next — needs Meta Instagram Professional account linked to Facebook Business Page',
         lastSync: null,

@@ -29,11 +29,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { LiveFleetAgent } from '@/app/api/location/live/route';
 import { LocationBreadcrumb } from '@/app/api/location/history/route';
-import { useDemoData } from '@/modules/demo/demo-data-context';
 import { ANDROID_APK_DOWNLOAD_URL } from '@/lib/mobile-app';
 
 export function LiveFleetRadar() {
-  const { showDemoData } = useDemoData();
   const [agents, setAgents] = useState<LiveFleetAgent[]>([]);
   const [summary, setSummary] = useState<{
     total_tracked: number;
@@ -363,7 +361,7 @@ export function LiveFleetRadar() {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Real-time Lucknow map positioning, continuous movement speed, and breadcrumb route history for field staff
+            Real-time GPS map positioning, continuous movement speed, and breadcrumb route history for field staff
           </p>
         </div>
 
@@ -410,7 +408,7 @@ export function LiveFleetRadar() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search agent or Lucknow location..."
+                placeholder="Search agent or location..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50/70 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-500"
@@ -500,11 +498,6 @@ export function LiveFleetRadar() {
                         <div>
                           <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                             {agent.name}
-                            {agent.is_demo && (
-                              <span className="text-[9px] font-extrabold uppercase px-1 rounded bg-amber-200/80 text-amber-900">
-                                SIM
-                              </span>
-                            )}
                           </div>
                           <div className="text-[11px] text-slate-500">{agent.designation}</div>
                         </div>

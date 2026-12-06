@@ -56,7 +56,7 @@ export function LeadsBySourceWidget({ sources = [], includeDemo = false }: Leads
               Leads by Inflow Source
             </h3>
             <p className="text-[11px] text-slate-500">
-              Breakdown across portals, social ads, and direct enquiries {includeDemo ? '(Including Demo)' : ''}
+              Breakdown across portals, social ads, and direct enquiries
             </p>
           </div>
         </div>

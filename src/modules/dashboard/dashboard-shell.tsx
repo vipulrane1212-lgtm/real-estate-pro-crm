@@ -33,7 +33,7 @@ interface DashboardShellProps {
 export function DashboardShell({ userName }: DashboardShellProps) {
   const { isSuperAdmin, canModule } = useAuth();
   const canSeeExpenses = isSuperAdmin || canModule('accounts', 'view');
-  const { showDemoData, setShowDemoData } = useDemoData();
+  const { showDemoData } = useDemoData();
   const [leadsBySource, setLeadsBySource] = useState<Array<{ source: string; count: number }>>([]);
   const [stats, setStats] = useState<DashboardStats>({
     totalLeads: 0,
@@ -169,7 +169,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
               Welcome back, {userName || 'Agent'}
             </h1>
             <Badge variant="gold" className="text-[10px] whitespace-nowrap shrink-0">
-              Phase 7 Active
+              Live CRM
             </Badge>
           </div>
           <p className="mt-1 text-xs sm:text-sm text-slate-500">
@@ -178,16 +178,6 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <label className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-xs font-medium text-amber-900 cursor-pointer hover:bg-amber-100/70 transition-colors">
-            <input
-              type="checkbox"
-              checked={showDemoData}
-              onChange={(e) => setShowDemoData(e.target.checked)}
-              className="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-            />
-            <span>Show Demo Data</span>
-          </label>
-
           <button
             onClick={fetchStats}
             disabled={isRefreshing}
@@ -255,7 +245,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
       {/* Automatic Salary & Live Incentive Widget (Self-scoped for staff, full team for Super Admin) */}
       <SalaryIncentiveWidget />
 
-      {/* Phase 5 Widgets Grid: 30-Day Expense Bar Chart (if authorized) + Expiring Agreements Widget */}
+      {/* Operations Widgets Grid: 30-Day Expense Bar Chart (if authorized) + Expiring Agreements Widget */}
       <div className={`grid grid-cols-1 gap-6 ${canSeeExpenses ? 'lg:grid-cols-2' : ''}`}>
         {canSeeExpenses && (
           <div>
@@ -272,7 +262,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         </div>
       </div>
 
-      {/* Phase 7: Leads by Inflow Source Widget */}
+      {/* Leads by Inflow Source Widget */}
       <div>
         <LeadsBySourceWidget sources={leadsBySource} includeDemo={showDemoData} />
       </div>
@@ -291,7 +281,7 @@ export function DashboardShell({ userName }: DashboardShellProps) {
               </div>
             </CardHeader>
 
-            {/* Empty state (strict rule: No fake demo data, show "No data yet") */}
+            {/* Empty state when no database records exist */}
             <div className="py-8">
               <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 p-8 text-center">
                 <FolderGit2 className="h-8 w-8 text-slate-400" />

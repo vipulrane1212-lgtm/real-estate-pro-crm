@@ -97,7 +97,7 @@ export function IntegrationsSettings() {
               Lead Channel Integrations
             </h1>
             <Badge variant="gold" className="text-[10px]">
-              Phase 7 Inflow
+              Auto-Inflow
             </Badge>
           </div>
           <p className="mt-1 text-sm text-slate-500">
