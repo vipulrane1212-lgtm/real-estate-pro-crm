@@ -37,13 +37,15 @@ export async function GET() {
       incentive_block_reward: string | null;
       is_incentive_percentage_locked: boolean;
       include_in_payroll: boolean;
+      enable_attendance_deduction: boolean;
     }>(
       `SELECT
          e.id, e.user_id, p.full_name, u.email, p.role, e.designation, e.is_active,
          e.compensation_tier, e.fixed_salary::text, e.incentive_scope, e.incentive_mode,
          e.incentive_threshold::text, e.incentive_block_size::text,
          e.incentive_percentage::text, e.incentive_block_reward::text,
-         e.is_incentive_percentage_locked, e.include_in_payroll
+         e.is_incentive_percentage_locked, e.include_in_payroll,
+         COALESCE(e.enable_attendance_deduction, false) AS enable_attendance_deduction
        FROM public.employees e
        JOIN public.profiles p ON e.user_id = p.id
        JOIN auth.users u ON e.user_id = u.id
@@ -119,6 +121,7 @@ export async function PUT(request: Request) {
         incentive_block_reward?: number | null;
         is_incentive_percentage_locked?: boolean;
         include_in_payroll?: boolean;
+        enable_attendance_deduction?: boolean;
       }>;
     };
 
@@ -217,8 +220,9 @@ export async function PUT(request: Request) {
              incentive_block_reward = $8,
              is_incentive_percentage_locked = COALESCE($9, is_incentive_percentage_locked),
              include_in_payroll = COALESCE($10, include_in_payroll),
+             enable_attendance_deduction = COALESCE($11, enable_attendance_deduction),
              updated_at = now()
-           WHERE id = $11`,
+           WHERE id = $12`,
           [
             item.compensation_tier || null,
             fixedSalary,
@@ -230,6 +234,7 @@ export async function PUT(request: Request) {
             explicitReward,
             item.is_incentive_percentage_locked ?? null,
             item.include_in_payroll ?? null,
+            item.enable_attendance_deduction ?? null,
             item.employee_id,
           ]
         );

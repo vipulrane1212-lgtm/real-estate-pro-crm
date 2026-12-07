@@ -40,6 +40,7 @@ interface EditableEmployeeComp {
   incentive_block_reward: number | null;
   is_incentive_percentage_locked: boolean;
   include_in_payroll: boolean;
+  enable_attendance_deduction: boolean;
 }
 
 export function SalaryIncentiveSettings() {
@@ -141,6 +142,7 @@ export function SalaryIncentiveSettings() {
             incentive_block_reward: e.incentive_block_reward,
             is_incentive_percentage_locked: e.is_incentive_percentage_locked,
             include_in_payroll: e.include_in_payroll,
+            enable_attendance_deduction: e.enable_attendance_deduction,
           })),
         }),
       });
@@ -338,23 +340,36 @@ export function SalaryIncentiveSettings() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h4 className="text-xs font-bold text-slate-900">
-                  Office Timing &amp; Automatic Salary Deduction Policy (IST)
+                  Office Timing &amp; Per-Employee Attendance Deduction Policy (IST)
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Default: 10:00 AM – 7:00 PM &bull; 15m Grace (10:16 AM = Late Mark) &bull; &lt; 7:00 PM = Early Leaving &bull; 5 Marks = 1 Full Day Salary Deducted
+                  Default: 10:00 AM – 7:00 PM &bull; 15m Grace (10:16 AM = Late Mark) &bull; &lt; 7:00 PM = Early Leaving &bull; Applies only to employees with <strong>Late/Early Deduct</strong> checked below.
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.enable_attendance_deduction !== false}
-                  onChange={(e) =>
-                    setSettings({ ...settings, enable_attendance_deduction: e.target.checked })
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEmployees((prev) =>
+                      prev.map((e) => ({ ...e, enable_attendance_deduction: true }))
+                    )
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-amber-600"
-                />
-                Enable Auto Deduction
-              </label>
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  Opt-In All
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEmployees((prev) =>
+                      prev.map((e) => ({ ...e, enable_attendance_deduction: false }))
+                    )
+                  }
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  Clear All
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -840,6 +855,9 @@ export function SalaryIncentiveSettings() {
               <tr>
                 <th className="px-3 py-2.5">Staff Member</th>
                 <th className="px-2 py-2.5 text-center">Active</th>
+                <th className="px-2 py-2.5 text-center" title="Apply late check-in / early check-out salary deduction for this employee">
+                  Late/Early Deduct
+                </th>
                 <th className="px-2 py-2.5">Preset</th>
                 <th className="px-2 py-2.5">Fixed (₹)</th>
                 <th className="px-2 py-2.5">Scope</th>
@@ -869,6 +887,21 @@ export function SalaryIncentiveSettings() {
                         checked={emp.include_in_payroll}
                         onChange={(e) =>
                           updateEmpField(emp.id, 'include_in_payroll', e.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-amber-600 cursor-pointer"
+                      />
+                    </td>
+                    <td className="px-2 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(emp.enable_attendance_deduction)}
+                        onChange={(e) =>
+                          updateEmpField(emp.id, 'enable_attendance_deduction', e.target.checked)
+                        }
+                        title={
+                          emp.enable_attendance_deduction
+                            ? 'Late/Early attendance deduction enabled for this employee'
+                            : 'Exempt from Late/Early attendance deduction'
                         }
                         className="h-4 w-4 rounded border-slate-300 text-amber-600 cursor-pointer"
                       />

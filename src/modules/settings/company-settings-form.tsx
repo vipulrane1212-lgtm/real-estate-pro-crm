@@ -13,6 +13,8 @@ import {
   AlertCircle,
   Loader2,
   ShieldAlert,
+  Download,
+  Database,
 } from 'lucide-react';
 import { CompanySettings } from '@/lib/supabase/types';
 import { Button } from '@/components/ui/button';
@@ -36,6 +38,7 @@ export function CompanySettingsForm() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isExportingAll, setIsExportingAll] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -380,6 +383,60 @@ export function CompanySettingsForm() {
           </div>
         )}
       </form>
+
+      {isOwner && (
+        <Card className="p-6 border-slate-200 bg-slate-50/70">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <Database className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Manual Full CRM Backup &amp; Export (Owner Only)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Download a complete 12-sheet Excel workbook containing all Leads, Properties, Rentals &amp; Brokerage, Deals, Attendance, Expenses, Employees, and 6+ Months Payroll History anytime.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isExportingAll}
+              onClick={async () => {
+                setIsExportingAll(true);
+                try {
+                  const res = await fetch('/api/owner/export-all');
+                  if (!res.ok) throw new Error('Export failed');
+                  const blob = await res.blob();
+                  const url = window.URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `Diksha_CRM_Full_Backup_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  window.URL.revokeObjectURL(url);
+                } catch (err) {
+                  console.error('Full export error:', err);
+                  alert('Failed to download full CRM backup');
+                } finally {
+                  setIsExportingAll(false);
+                }
+              }}
+              className="shrink-0 border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50 font-semibold"
+            >
+              {isExportingAll ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
+              {isExportingAll ? 'Preparing Backup...' : 'Export All CRM Data (.xlsx)'}
+            </Button>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

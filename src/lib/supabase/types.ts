@@ -106,6 +106,7 @@ export interface Employee {
   incentive_block_reward?: number | null;
   is_incentive_percentage_locked?: boolean;
   include_in_payroll?: boolean;
+  enable_attendance_deduction?: boolean;
   created_at: string;
   updated_at: string;
   // Joined relation fields:
@@ -756,6 +757,13 @@ export interface RentalRecord {
     };
   } | null;
   payments?: RentPaymentRecord[];
+  brokerage_ledger?: {
+    id: string;
+    commission_amount: number;
+    received_amount: number;
+    payment_status: 'pending' | 'partial' | 'paid';
+    payment_date?: string | null;
+  } | null;
 }
 
 export type RentPaymentStatus = 'pending' | 'paid' | 'overdue';

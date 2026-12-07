@@ -102,17 +102,22 @@ export function ReportsDashboard() {
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
   }, []);
 
-  const handleExport = async (type: 'all' | 'leads' | 'deals' | 'visits' | 'agents') => {
+  const handleExport = async (type: 'all' | 'leads' | 'deals' | 'visits' | 'agents' | 'full_backup') => {
     setIsExporting(type);
     try {
-      const res = await fetch(`/api/reports/export?type=${type}`);
+      const endpoint =
+        type === 'full_backup' ? '/api/owner/export-all' : `/api/reports/export?type=${type}`;
+      const res = await fetch(endpoint);
       if (!res.ok) throw new Error('Export failed');
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       const timestamp = new Date().toISOString().split('T')[0];
-      a.download = `Diksha_CRM_${type.toUpperCase()}_Report_${timestamp}.xlsx`;
+      a.download =
+        type === 'full_backup'
+          ? `Diksha_CRM_Full_Backup_${timestamp}.xlsx`
+          : `Diksha_CRM_${type.toUpperCase()}_Report_${timestamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -192,6 +197,14 @@ export function ReportsDashboard() {
                 >
                   <span>Complete CRM Workbook</span>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">All Sheets</span>
+                </button>
+                <button
+                  onClick={() => handleExport('full_backup')}
+                  disabled={!!isExporting}
+                  className="w-full text-left px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 flex items-center justify-between"
+                >
+                  <span>Full CRM Data Backup</span>
+                  <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">12 Sheets</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <button

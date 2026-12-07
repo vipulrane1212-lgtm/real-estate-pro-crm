@@ -45,6 +45,18 @@ function formatMonthTitle(ym: string): string {
   });
 }
 
+function formatPaidDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 export function SalaryHistoryView() {
   const { showDemoData } = useDemoData();
   const [activeTab, setActiveTab] = useState<'live' | 'history' | 'adjustments'>('live');
@@ -548,7 +560,11 @@ export function SalaryHistoryView() {
                         <span className="text-sm font-extrabold text-slate-900">
                           {formatINR(rec.final_total_amount)}
                         </span>
-                        <div className="text-[10px] text-slate-500 capitalize">{rec.status}</div>
+                        <div className="text-[10px] text-slate-500 capitalize">
+                          {rec.status === 'paid' && rec.paid_at
+                            ? `Paid on ${formatPaidDate(rec.paid_at)}`
+                            : rec.status}
+                        </div>
                       </td>
                       {isSuperAdmin && (
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
@@ -719,9 +735,16 @@ export function SalaryHistoryView() {
                         </td>
                         <td className="px-4 py-3.5">
                           {rec.status === 'paid' ? (
-                            <Badge variant="success" className="gap-1">
-                              <CheckCircle2 className="h-3 w-3" /> Paid
-                            </Badge>
+                            <div className="flex flex-col items-start gap-0.5">
+                              <Badge variant="success" className="gap-1">
+                                <CheckCircle2 className="h-3 w-3" /> Paid
+                              </Badge>
+                              {rec.paid_at && (
+                                <span className="text-[10px] font-medium text-emerald-700">
+                                  {formatPaidDate(rec.paid_at)}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <Badge variant="gold">Finalized</Badge>
                           )}

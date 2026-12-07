@@ -434,7 +434,9 @@ interface PayrollEmployeeRow {
   incentive_block_size: string;
   incentive_percentage: string;
   incentive_block_reward: string | null;
+  is_incentive_percentage_locked?: boolean;
   include_in_payroll: boolean;
+  enable_attendance_deduction: boolean;
 }
 
 async function fetchPayrollEmployees(onlyIncluded = true): Promise<PayrollEmployeeRow[]> {
@@ -456,7 +458,8 @@ async function fetchPayrollEmployees(onlyIncluded = true): Promise<PayrollEmploy
        e.incentive_block_size::text,
        e.incentive_percentage::text,
        e.incentive_block_reward::text,
-       e.include_in_payroll
+       e.include_in_payroll,
+       COALESCE(e.enable_attendance_deduction, false) AS enable_attendance_deduction
      FROM public.employees e
      JOIN public.profiles p ON e.user_id = p.id
      JOIN auth.users u ON e.user_id = u.id
@@ -552,7 +555,7 @@ export async function computeLiveMonthPayroll(
         lateMarksCount: empAtt.lateMarksCount,
         earlyLeaveMarksCount: empAtt.earlyLeaveMarksCount,
         daysInMonth,
-        enableDeduction: activeSettings.enable_attendance_deduction !== false,
+        enableDeduction: Boolean(emp.enable_attendance_deduction),
         lateMarksPerDay: activeSettings.late_marks_per_day ?? 5,
         earlyMarksPerDay: activeSettings.early_marks_per_day ?? 5,
       }

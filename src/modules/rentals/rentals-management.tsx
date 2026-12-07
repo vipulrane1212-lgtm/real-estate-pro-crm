@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   KeyRound,
   Plus,
@@ -9,28 +10,22 @@ import {
   Calendar,
   AlertTriangle,
   CheckCircle,
-  XCircle,
   Clock,
   Phone,
   Mail,
-  Building2,
-  CreditCard,
   RotateCcw,
   IndianRupee,
-  ChevronDown,
-  ChevronUp,
-  History,
   Check,
+  ArrowUpRight,
   Loader2,
 } from 'lucide-react';
-import { RentalRecord, RentalStatus, RentPaymentRecord } from '@/lib/supabase/types';
+import { RentalRecord } from '@/lib/supabase/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RentalModal } from './rental-modal';
-import { RentPaymentModal } from './rent-payment-modal';
 
 export function RentalsManagement() {
   const [rentals, setRentals] = useState<RentalRecord[]>([]);
@@ -41,8 +36,6 @@ export function RentalsManagement() {
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  const [selectedRentalForPayment, setSelectedRentalForPayment] = useState<RentalRecord | null>(null);
 
   // Renewal Modal
   const [renewalModalOpen, setRenewalModalOpen] = useState(false);
@@ -51,11 +44,7 @@ export function RentalsManagement() {
   const [newEndDate, setNewEndDate] = useState('');
   const [isRenewing, setIsRenewing] = useState(false);
 
-  // Expandable payment history
-  const [expandedRentalId, setExpandedRentalId] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState('');
-
-  const currentMonth = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
 
   const fetchRentals = async () => {
     try {
@@ -79,15 +68,7 @@ export function RentalsManagement() {
 
   useEffect(() => {
     fetchRentals();
-    const handleToggle = () => fetchRentals();
-    window.addEventListener('diksha_demo_toggle', handleToggle);
-    return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
   }, [statusFilter, search]);
-
-  const openPaymentModal = (rental: RentalRecord) => {
-    setSelectedRentalForPayment(rental);
-    setPaymentModalOpen(true);
-  };
 
   const openRenewalModal = (rental: RentalRecord) => {
     setSelectedRentalForRenewal(rental);
@@ -130,35 +111,6 @@ export function RentalsManagement() {
     }
   };
 
-  // Quick 1-click Mark Paid for current month
-  const handleQuickMarkPaid = async (rental: RentalRecord) => {
-    try {
-      const res = await fetch(`/api/rentals/${rental.id}/payments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          month_year: currentMonth,
-          amount: rental.monthly_rent,
-          status: 'paid',
-          paid_date: new Date().toISOString().split('T')[0],
-          payment_mode: 'upi',
-          notes: 'Marked paid via quick action',
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to record payment');
-      }
-
-      setSuccessBanner(`Rent for ${currentMonth} marked as Collected for ${rental.tenant_name}`);
-      setTimeout(() => setSuccessBanner(''), 5000);
-      fetchRentals();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Error marking rent paid');
-    }
-  };
-
   // Helper to compute expiry info
   const getExpiryInfo = (endDateStr: string) => {
     if (!endDateStr) return { days: 0, isExpiringSoon: false, isExpired: false };
@@ -176,25 +128,19 @@ export function RentalsManagement() {
     };
   };
 
-  // Collection Summary for current month
+  // Brokerage & Renewal Summary
   const totalActiveRentals = rentals.filter((r) => r.status === 'active').length;
-  let totalExpectedMonthRent = 0;
-  let totalCollectedMonthRent = 0;
-  let pendingCollectionCount = 0;
+  let totalRentalBrokerage = 0;
+  let totalBrokerageCollected = 0;
 
   rentals.forEach((r) => {
-    if (r.status === 'active') {
-      totalExpectedMonthRent += Number(r.monthly_rent || 0);
-      const currPayment = r.payments?.find((p) => p.month_year === currentMonth);
-      if (currPayment?.status === 'paid') {
-        totalCollectedMonthRent += Number(currPayment.amount || r.monthly_rent);
-      } else {
-        pendingCollectionCount++;
-      }
-    }
+    const expected = Number(r.brokerage_ledger?.commission_amount ?? r.brokerage_amount ?? 0);
+    const received = Number(r.brokerage_ledger?.received_amount ?? 0);
+    totalRentalBrokerage += expected;
+    totalBrokerageCollected += received;
   });
 
-  // Expiring agreements list for highlight widget
+  // Expiring agreements list for next-year brokerage renewal follow-up
   const expiringRentals = rentals.filter((r) => {
     if (r.status !== 'active') return false;
     const { isExpiringSoon, isExpired } = getExpiryInfo(r.agreement_end_date);
@@ -207,10 +153,10 @@ export function RentalsManagement() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Rentals & Tenancy Management
+            Rentals &amp; Agreement Brokerage
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Track rental agreements, monthly rent collections, 11-month lease expirations, and renewals
+            Track rented properties, brokerage commissions, agreement expirations, and next-year renewal brokerage follow-ups
           </p>
         </div>
 
@@ -284,7 +230,7 @@ export function RentalsManagement() {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Active Rentals
+              Active Agreements
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
               <KeyRound className="h-4.5 w-4.5" />
@@ -299,7 +245,7 @@ export function RentalsManagement() {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Expected Rent ({currentMonth})
+              Total Rental Brokerage
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
               <IndianRupee className="h-4.5 w-4.5" />
@@ -307,16 +253,16 @@ export function RentalsManagement() {
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-slate-900">
-              ₹{totalExpectedMonthRent.toLocaleString('en-IN')}
+              ₹{totalRentalBrokerage.toLocaleString('en-IN')}
             </span>
-            <span className="text-xs text-slate-500">monthly dues</span>
+            <span className="text-xs text-slate-500">commission booked</span>
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Collected Rent ({currentMonth})
+              Brokerage Collected
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
               <CheckCircle className="h-4.5 w-4.5" />
@@ -324,7 +270,7 @@ export function RentalsManagement() {
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-emerald-700">
-              ₹{totalCollectedMonthRent.toLocaleString('en-IN')}
+              ₹{totalBrokerageCollected.toLocaleString('en-IN')}
             </span>
             <span className="text-xs text-slate-500">received</span>
           </div>
@@ -333,15 +279,15 @@ export function RentalsManagement() {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Pending Collections
+              Expiring / Next-Year Brokerage
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
               <Clock className="h-4.5 w-4.5" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-rose-600">{pendingCollectionCount}</span>
-            <span className="text-xs text-slate-500">tenants pending</span>
+            <span className="text-2xl font-bold text-rose-600">{expiringRentals.length}</span>
+            <span className="text-xs text-slate-500">agreements due</span>
           </div>
         </div>
       </div>
@@ -405,11 +351,9 @@ export function RentalsManagement() {
             <div className="divide-y divide-slate-200 md:hidden">
               {rentals.map((rental) => {
                 const expiry = getExpiryInfo(rental.agreement_end_date);
-                const currentMonthPayment = rental.payments?.find(
-                  (p) => p.month_year === currentMonth
-                );
-                const isCurrentPaid = currentMonthPayment?.status === 'paid';
-                const isExpanded = expandedRentalId === rental.id;
+                const brokTotal = Number(rental.brokerage_ledger?.commission_amount ?? rental.brokerage_amount ?? 0);
+                const brokReceived = Number(rental.brokerage_ledger?.received_amount ?? 0);
+                const brokStatus = rental.brokerage_ledger?.payment_status || (brokReceived >= brokTotal && brokTotal > 0 ? 'paid' : brokReceived > 0 ? 'partial' : 'pending');
 
                 return (
                   <div key={rental.id} className="p-4 space-y-3 bg-white">
@@ -422,7 +366,7 @@ export function RentalsManagement() {
                           {rental.property?.title || 'Property'}
                         </h4>
                         <p className="text-xs text-slate-500 truncate">
-                          {rental.property?.location || rental.property?.address || 'Lucknow'}
+                          {rental.property?.location || rental.property?.address || '—'}
                         </p>
                       </div>
                       <Badge
@@ -455,16 +399,16 @@ export function RentalsManagement() {
                         )}
                       </div>
                       <div>
-                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Monthly Rent &amp; Brokerage</span>
+                        <span className="text-[10px] uppercase text-slate-400 font-semibold block">Rent &amp; Brokerage</span>
                         <span className="font-bold text-slate-900 block">
                           ₹{rental.monthly_rent.toLocaleString('en-IN')}/mo
                         </span>
                         <span className="text-[11px] text-slate-500 block">
                           Dep: ₹{rental.deposit_amount.toLocaleString('en-IN')}
                         </span>
-                        {rental.brokerage_amount > 0 && (
+                        {brokTotal > 0 && (
                           <span className="text-[11px] font-semibold text-emerald-700">
-                            Brok: ₹{rental.brokerage_amount.toLocaleString('en-IN')} (
+                            Brok: ₹{brokTotal.toLocaleString('en-IN')} (
                             {rental.brokerage_type === 'months'
                               ? `${rental.brokerage_months ?? 1} Mo`
                               : `${rental.brokerage_percentage ?? 0}%`}
@@ -481,7 +425,7 @@ export function RentalsManagement() {
                         </div>
                         {expiry.isExpired ? (
                           <span className="text-[11px] font-bold text-rose-700">
-                            Expired ({Math.abs(expiry.days)} days ago)
+                            Expired ({Math.abs(expiry.days)} days ago) — Renewal Due
                           </span>
                         ) : expiry.isExpiringSoon ? (
                           <span className="text-[11px] font-bold text-amber-700">
@@ -490,77 +434,31 @@ export function RentalsManagement() {
                         ) : null}
                       </div>
 
-                      {isCurrentPaid ? (
+                      {brokStatus === 'paid' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                          <Check className="h-3.5 w-3.5" /> {currentMonth} Paid
+                          <Check className="h-3.5 w-3.5" /> Brokerage Paid
                         </span>
                       ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleQuickMarkPaid(rental)}
-                          className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                        >
-                          Mark {currentMonth} Paid
-                        </Button>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                          <Clock className="h-3.5 w-3.5" />
+                          {brokStatus === 'partial'
+                            ? `₹${brokReceived.toLocaleString('en-IN')} / ₹${brokTotal.toLocaleString('en-IN')}`
+                            : 'Brokerage Pending'}
+                        </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
-                      <Button variant="outline" size="sm" onClick={() => openPaymentModal(rental)} className="flex-1">
-                        <CreditCard className="h-3.5 w-3.5 mr-1" /> Pay
-                      </Button>
+                      <Link
+                        href="/brokerage"
+                        className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <IndianRupee className="h-3.5 w-3.5" /> Brokerage Ledger
+                      </Link>
                       <Button variant="outline" size="sm" onClick={() => openRenewalModal(rental)} className="flex-1">
                         <RotateCcw className="h-3.5 w-3.5 mr-1" /> Renew
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setExpandedRentalId(isExpanded ? null : rental.id)}
-                      >
-                        {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                        <span className="text-xs ml-1">History</span>
-                      </Button>
                     </div>
-
-                    {isExpanded && (
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold uppercase text-slate-600">
-                            Payment History
-                          </span>
-                          <Button variant="outline" size="sm" onClick={() => openPaymentModal(rental)}>
-                            + Record
-                          </Button>
-                        </div>
-                        {!rental.payments || rental.payments.length === 0 ? (
-                          <p className="text-xs text-slate-400 text-center py-2">No payment records yet.</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {rental.payments.map((p) => (
-                              <div key={p.id} className="rounded border border-slate-200 bg-white p-2 text-xs flex items-center justify-between">
-                                <div>
-                                  <span className="font-bold text-slate-900">{p.month_year}</span>
-                                  <span className="text-slate-500 ml-2">₹{p.amount.toLocaleString('en-IN')}</span>
-                                  <p className="text-[10px] text-slate-400">{p.paid_date || `Due ${p.due_date}`}</p>
-                                </div>
-                                <span
-                                  className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                    p.status === 'paid'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : p.status === 'overdue'
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
-                                  {p.status}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -572,286 +470,185 @@ export function RentalsManagement() {
                 <tr>
                   <th className="px-6 py-3">Agreement & Property</th>
                   <th className="px-6 py-3">Tenant</th>
-                  <th className="px-4 py-3">Rent & Deposit</th>
-                  <th className="px-6 py-3">Lease Period</th>
+                  <th className="px-4 py-3">Rent &amp; Brokerage</th>
+                  <th className="px-6 py-3">Agreement Period &amp; Expiry</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-6 py-3">Current Month ({currentMonth})</th>
+                  <th className="px-6 py-3">Brokerage Collection</th>
                   <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
                 {rentals.map((rental) => {
                   const expiry = getExpiryInfo(rental.agreement_end_date);
-                  const currentMonthPayment = rental.payments?.find(
-                    (p) => p.month_year === currentMonth
-                  );
-                  const isCurrentPaid = currentMonthPayment?.status === 'paid';
-                  const isExpanded = expandedRentalId === rental.id;
+                  const brokTotal = Number(rental.brokerage_ledger?.commission_amount ?? rental.brokerage_amount ?? 0);
+                  const brokReceived = Number(rental.brokerage_ledger?.received_amount ?? 0);
+                  const brokStatus =
+                    rental.brokerage_ledger?.payment_status ||
+                    (brokReceived >= brokTotal && brokTotal > 0 ? 'paid' : brokReceived > 0 ? 'partial' : 'pending');
 
                   return (
-                    <React.Fragment key={rental.id}>
-                      <tr className="hover:bg-slate-50/60 transition-colors">
-                        {/* Agreement & Property */}
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">
-                              #RNT-{rental.rental_number}
+                    <tr key={rental.id} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Agreement & Property */}
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900">
+                            #RNT-{rental.rental_number}
+                          </span>
+                        </div>
+                        <div className="font-medium text-slate-800 mt-0.5">
+                          {rental.property?.title || 'Property'}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {rental.property?.location || rental.property?.address || '—'}
+                        </div>
+                      </td>
+
+                      {/* Tenant */}
+                      <td className="px-6 py-4">
+                        <div className="font-semibold text-slate-900">{rental.tenant_name}</div>
+                        <div className="mt-1 flex flex-col gap-0.5 text-xs text-slate-500">
+                          <a
+                            href={`tel:${rental.tenant_phone}`}
+                            className="flex items-center gap-1 hover:text-amber-600"
+                          >
+                            <Phone className="h-3 w-3 text-slate-400" />
+                            {rental.tenant_phone}
+                          </a>
+                          {rental.tenant_email && (
+                            <span className="flex items-center gap-1">
+                              <Mail className="h-3 w-3 text-slate-400" />
+                              {rental.tenant_email}
+                            </span>
+                          )}
+                          {(rental.off_crm_broker_name || rental.off_crm_broker_phone) && (
+                            <span className="mt-1 inline-flex flex-wrap items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                              <span className="font-semibold">Off-CRM Broker:</span>
+                              <span>{rental.off_crm_broker_name || 'External Agent'}</span>
+                              {rental.off_crm_broker_phone && (
+                                <a
+                                  href={`tel:${rental.off_crm_broker_phone}`}
+                                  className="font-mono text-amber-700 hover:underline"
+                                >
+                                  {rental.off_crm_broker_phone}
+                                </a>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Rent & Brokerage */}
+                      <td className="px-4 py-4">
+                        <div className="font-bold text-slate-900">
+                          ₹{rental.monthly_rent.toLocaleString('en-IN')}/mo
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          Deposit: ₹{rental.deposit_amount.toLocaleString('en-IN')}
+                        </div>
+                        {brokTotal > 0 && (
+                          <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">
+                            Brokerage: ₹{brokTotal.toLocaleString('en-IN')}{' '}
+                            <span className="text-slate-500 font-normal">
+                              (
+                              {rental.brokerage_type === 'months'
+                                ? `${rental.brokerage_months ?? 1} mo rent`
+                                : `${rental.brokerage_percentage ?? 0}%`}
+                              )
                             </span>
                           </div>
-                          <div className="font-medium text-slate-800 mt-0.5">
-                            {rental.property?.title || 'Property'}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {rental.property?.location || rental.property?.address || 'Lucknow'}
-                          </div>
-                        </td>
+                        )}
+                      </td>
 
-                        {/* Tenant */}
-                        <td className="px-6 py-4">
-                          <div className="font-semibold text-slate-900">{rental.tenant_name}</div>
-                          <div className="mt-1 flex flex-col gap-0.5 text-xs text-slate-500">
-                            <a
-                              href={`tel:${rental.tenant_phone}`}
-                              className="flex items-center gap-1 hover:text-amber-600"
-                            >
-                              <Phone className="h-3 w-3 text-slate-400" />
-                              {rental.tenant_phone}
-                            </a>
-                            {rental.tenant_email && (
-                              <span className="flex items-center gap-1">
-                                <Mail className="h-3 w-3 text-slate-400" />
-                                {rental.tenant_email}
-                              </span>
-                            )}
-                            {(rental.off_crm_broker_name || rental.off_crm_broker_phone) && (
-                              <span className="mt-1 inline-flex flex-wrap items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
-                                <span className="font-semibold">Off-CRM Broker:</span>
-                                <span>{rental.off_crm_broker_name || 'External Agent'}</span>
-                                {rental.off_crm_broker_phone && (
-                                  <a
-                                    href={`tel:${rental.off_crm_broker_phone}`}
-                                    className="font-mono text-amber-700 hover:underline"
-                                  >
-                                    {rental.off_crm_broker_phone}
-                                  </a>
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Rent & Deposit */}
-                        <td className="px-4 py-4">
-                          <div className="font-bold text-slate-900">
-                            ₹{rental.monthly_rent.toLocaleString('en-IN')}/mo
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            Deposit: ₹{rental.deposit_amount.toLocaleString('en-IN')}
-                          </div>
-                          {rental.brokerage_amount > 0 && (
-                            <div className="text-[11px] font-semibold text-emerald-700">
-                              Brokerage: ₹{rental.brokerage_amount.toLocaleString('en-IN')}{' '}
-                              <span className="text-slate-500 font-normal">
-                                (
-                                {rental.brokerage_type === 'months'
-                                  ? `${rental.brokerage_months ?? 1} mo rent`
-                                  : `${rental.brokerage_percentage ?? 0}%`}
-                                )
-                              </span>
-                            </div>
-                          )}
-                          <div className="text-[11px] text-slate-400">
-                            Due day: {rental.rent_due_day}th of month
-                          </div>
-                        </td>
-
-                        {/* Lease Period */}
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-1.5 text-xs text-slate-700">
-                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                            <span>{rental.agreement_start_date} to {rental.agreement_end_date}</span>
-                          </div>
-                          <div className="mt-1">
-                            {expiry.isExpired ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
-                                Expired ({Math.abs(expiry.days)} days ago)
-                              </span>
-                            ) : expiry.isExpiringSoon ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                                <AlertTriangle className="h-3 w-3 text-amber-600" />
-                                {expiry.days} days remaining
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-slate-400">
-                                {expiry.days} days remaining
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Agreement Status */}
-                        <td className="px-4 py-4">
-                          <Badge
-                            variant={
-                              rental.status === 'active'
-                                ? 'success'
-                                : rental.status === 'notice_period'
-                                ? 'warning'
-                                : 'default'
-                            }
-                            className="capitalize text-xs"
-                          >
-                            {rental.status.replace('_', ' ')}
-                          </Badge>
-                        </td>
-
-                        {/* Current Month Rent Collection */}
-                        <td className="px-6 py-4">
-                          {isCurrentPaid ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                                <Check className="h-3.5 w-3.5" /> Paid
-                              </span>
-                              <span className="text-[11px] text-slate-400">
-                                ({currentMonthPayment?.payment_mode?.toUpperCase()})
-                              </span>
-                            </div>
+                      {/* Lease Period */}
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-700">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          <span>{rental.agreement_start_date} to {rental.agreement_end_date}</span>
+                        </div>
+                        <div className="mt-1">
+                          {expiry.isExpired ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                              Expired ({Math.abs(expiry.days)} days ago) — Next-Yr Renewal Due
+                            </span>
+                          ) : expiry.isExpiringSoon ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                              <AlertTriangle className="h-3 w-3 text-amber-600" />
+                              {expiry.days} days remaining
+                            </span>
                           ) : (
-                            <div className="flex items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                                <Clock className="h-3.5 w-3.5" /> Pending
-                              </span>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleQuickMarkPaid(rental)}
-                                className="h-7 text-xs px-2 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-300"
-                              >
-                                Mark Paid
-                              </Button>
-                            </div>
+                            <span className="text-[11px] text-slate-400">
+                              {expiry.days} days remaining
+                            </span>
                           )}
-                        </td>
+                        </div>
+                      </td>
 
-                        {/* Actions */}
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openPaymentModal(rental)}
-                              title="Record or Update Payment"
-                            >
-                              <CreditCard className="h-3.5 w-3.5 mr-1" />
-                              Pay
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openRenewalModal(rental)}
-                              title="Renew Agreement (Extend 11 Months)"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                              Renew
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setExpandedRentalId(isExpanded ? null : rental.id)
-                              }
-                              title="View Collection History"
-                            >
-                              {isExpanded ? (
-                                <ChevronUp className="h-4 w-4" />
-                              ) : (
-                                <ChevronDown className="h-4 w-4" />
-                              )}
-                            </Button>
+                      {/* Agreement Status */}
+                      <td className="px-4 py-4">
+                        <Badge
+                          variant={
+                            rental.status === 'active'
+                              ? 'success'
+                              : rental.status === 'notice_period'
+                              ? 'warning'
+                              : 'default'
+                          }
+                          className="capitalize text-xs"
+                        >
+                          {rental.status.replace('_', ' ')}
+                        </Badge>
+                      </td>
+
+                      {/* Brokerage Collection Status */}
+                      <td className="px-6 py-4">
+                        {brokStatus === 'paid' ? (
+                          <div className="flex flex-col items-start gap-0.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                              <Check className="h-3.5 w-3.5" /> Paid
+                            </span>
+                            {rental.brokerage_ledger?.payment_date && (
+                              <span className="text-[10px] text-slate-500">
+                                {rental.brokerage_ledger.payment_date}
+                              </span>
+                            )}
                           </div>
-                        </td>
-                      </tr>
+                        ) : (
+                          <div className="flex flex-col items-start gap-0.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                              <Clock className="h-3.5 w-3.5" />
+                              {brokStatus === 'partial' ? 'Partial' : 'Pending'}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              ₹{brokReceived.toLocaleString('en-IN')} / ₹{brokTotal.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                        )}
+                      </td>
 
-                      {/* Expandable Payment History Row */}
-                      {isExpanded && (
-                        <tr className="bg-slate-50/70">
-                          <td colSpan={7} className="px-8 py-4">
-                            <div className="rounded-lg border border-slate-200 bg-white p-4">
-                              <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                                  <History className="h-4 w-4 text-amber-500" />
-                                  Payment & Collection History (Agreement #{rental.rental_number})
-                                </h4>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => openPaymentModal(rental)}
-                                >
-                                  + Record Month Payment
-                                </Button>
-                              </div>
-
-                              {!rental.payments || rental.payments.length === 0 ? (
-                                <div className="text-xs text-slate-400 py-3 text-center">
-                                  No payment collection records found yet.
-                                </div>
-                              ) : (
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-500 font-semibold uppercase">
-                                      <tr>
-                                        <th className="px-3 py-2">Month</th>
-                                        <th className="px-3 py-2">Due Date</th>
-                                        <th className="px-3 py-2">Amount</th>
-                                        <th className="px-3 py-2">Status</th>
-                                        <th className="px-3 py-2">Paid Date</th>
-                                        <th className="px-3 py-2">Mode</th>
-                                        <th className="px-3 py-2">Ref / Notes</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                      {rental.payments.map((p) => (
-                                        <tr key={p.id}>
-                                          <td className="px-3 py-2 font-bold text-slate-900">
-                                            {p.month_year}
-                                          </td>
-                                          <td className="px-3 py-2 text-slate-600">{p.due_date}</td>
-                                          <td className="px-3 py-2 font-semibold text-slate-900">
-                                            ₹{p.amount.toLocaleString('en-IN')}
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            <span
-                                              className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                                p.status === 'paid'
-                                                  ? 'bg-emerald-100 text-emerald-800'
-                                                  : p.status === 'overdue'
-                                                  ? 'bg-rose-100 text-rose-800'
-                                                  : 'bg-amber-100 text-amber-800'
-                                              }`}
-                                            >
-                                              {p.status}
-                                            </span>
-                                          </td>
-                                          <td className="px-3 py-2 text-slate-600">
-                                            {p.paid_date || '—'}
-                                          </td>
-                                          <td className="px-3 py-2 uppercase text-slate-600">
-                                            {p.payment_mode || '—'}
-                                          </td>
-                                          <td className="px-3 py-2 text-slate-500">
-                                            {p.transaction_reference || p.notes || '—'}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
+                      {/* Actions */}
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href="/brokerage"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            title="Open Brokerage Ledger to record receipt"
+                          >
+                            <IndianRupee className="h-3.5 w-3.5" />
+                            Collect
+                            <ArrowUpRight className="h-3 w-3" />
+                          </Link>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openRenewalModal(rental)}
+                            title="Renew Agreement (Extend 11 Months)"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                            Renew
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
@@ -867,19 +664,6 @@ export function RentalsManagement() {
         onClose={() => setIsCreateModalOpen(false)}
         onSuccess={() => {
           setSuccessBanner('New rental agreement successfully registered.');
-          setTimeout(() => setSuccessBanner(''), 5000);
-          fetchRentals();
-        }}
-      />
-
-      {/* Record Rent Payment Modal */}
-      <RentPaymentModal
-        isOpen={paymentModalOpen}
-        rental={selectedRentalForPayment}
-        defaultMonth={currentMonth}
-        onClose={() => setPaymentModalOpen(false)}
-        onSuccess={() => {
-          setSuccessBanner('Rent collection status successfully updated.');
           setTimeout(() => setSuccessBanner(''), 5000);
           fetchRentals();
         }}
