@@ -110,10 +110,10 @@ export async function GET() {
       query<Record<string, unknown>>(
         `SELECT COALESCE(pr.title, '') AS "Property",
                 COALESCE(l.full_name, r.tenant_name, '') AS "Client / Tenant",
-                b.commission_amount AS "Total Brokerage",
-                COALESCE(b.received_amount, 0) AS "Received Amount",
-                (b.commission_amount - COALESCE(b.received_amount, 0)) AS "Pending Amount",
-                UPPER(COALESCE(b.payment_status, 'pending')) AS "Status",
+                b.total_brokerage AS "Total Brokerage",
+                COALESCE(b.paid_brokerage, 0) AS "Received Amount",
+                COALESCE(b.pending_brokerage, b.total_brokerage - COALESCE(b.paid_brokerage, 0)) AS "Pending Amount",
+                UPPER(COALESCE(b.payment_status, 'unpaid')) AS "Status",
                 TO_CHAR(b.payment_date, 'YYYY-MM-DD') AS "Last Received Date",
                 COALESCE(p.full_name, 'Owner Direct') AS "Agent"
          FROM public.brokerage b
@@ -129,7 +129,7 @@ export async function GET() {
       query<Record<string, unknown>>(
         `SELECT COALESCE(l.full_name, '') AS "Lead", COALESCE(l.phone, '') AS "Phone",
                 TO_CHAR(f.scheduled_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS "Scheduled At",
-                UPPER(f.status::text) AS "Status", COALESCE(f.notes, '') AS "Notes",
+                UPPER(f.status::text) AS "Status", COALESCE(f.remarks, '') AS "Remarks",
                 COALESCE(p.full_name, '') AS "Assigned To"
          FROM public.follow_ups f
          LEFT JOIN public.leads l ON f.lead_id = l.id
@@ -152,18 +152,18 @@ export async function GET() {
          ORDER BY sv.visit_date DESC`
       ),
       query<Record<string, unknown>>(
-        `SELECT COALESCE(l.full_name, c.phone_number, '') AS "Lead / Number",
-                UPPER(COALESCE(c.direction::text, '')) AS "Direction",
+        `SELECT COALESCE(l.full_name, c.client_phone, '') AS "Lead / Number",
+                UPPER(COALESCE(c.call_type::text, '')) AS "Direction",
                 c.duration_seconds AS "Duration (sec)",
                 COALESCE(c.outcome, '') AS "Outcome", COALESCE(c.notes, '') AS "Notes",
                 COALESCE(p.full_name, '') AS "Agent",
-                TO_CHAR(c.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS "Logged At"
+                TO_CHAR(c.call_time AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS "Call Time"
          FROM public.calls c
          LEFT JOIN public.leads l ON c.lead_id = l.id
          LEFT JOIN public.employees e ON c.employee_id = e.id
          LEFT JOIN public.profiles p ON e.user_id = p.id
          WHERE (c.is_demo IS FALSE OR c.is_demo IS NULL)
-         ORDER BY c.created_at DESC`
+         ORDER BY c.call_time DESC`
       ),
       query<Record<string, unknown>>(
         `SELECT TO_CHAR(a.date, 'YYYY-MM-DD') AS "Date",

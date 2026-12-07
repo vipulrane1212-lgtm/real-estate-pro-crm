@@ -93,9 +93,9 @@ export async function GET(request: Request) {
         (
           SELECT json_build_object(
             'id', b.id,
-            'commission_amount', b.commission_amount,
-            'received_amount', COALESCE(b.received_amount, 0),
-            'payment_status', COALESCE(b.payment_status, 'pending'),
+            'commission_amount', b.total_brokerage,
+            'received_amount', COALESCE(b.paid_brokerage, 0),
+            'payment_status', COALESCE(b.payment_status, 'unpaid'),
             'payment_date', TO_CHAR(b.payment_date, 'YYYY-MM-DD')
           )
           FROM public.brokerage b
