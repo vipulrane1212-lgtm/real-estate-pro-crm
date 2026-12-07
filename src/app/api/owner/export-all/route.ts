@@ -58,11 +58,11 @@ export async function GET() {
          ORDER BY l.created_at DESC`
       ),
       query<Record<string, unknown>>(
-        `SELECT pr.property_number AS "Property #", pr.title AS "Title",
+        `SELECT COALESCE(pr.property_code, '') AS "Property Code", pr.title AS "Title",
                 UPPER(pr.listing_type::text) AS "Listing Type", UPPER(pr.property_type::text) AS "Property Type",
                 UPPER(pr.status::text) AS "Status", pr.price AS "Price",
                 COALESCE(pr.location, '') AS "Location", COALESCE(pr.city, '') AS "City",
-                COALESCE(pr.area_sqft::text, '') AS "Area SqFt",
+                COALESCE(pr.size_sqft::text, '') AS "Size SqFt",
                 COALESCE(pr.owner_name, '') AS "Owner Name", COALESCE(pr.owner_phone, '') AS "Owner Phone",
                 COALESCE(pr.off_crm_agent_name, '') AS "Off-CRM Agent Name",
                 COALESCE(pr.off_crm_agent_phone, '') AS "Off-CRM Agent Phone",
@@ -142,7 +142,7 @@ export async function GET() {
         `SELECT COALESCE(l.full_name, '') AS "Client", COALESCE(pr.title, '') AS "Property",
                 TO_CHAR(sv.visit_date, 'YYYY-MM-DD') AS "Visit Date",
                 UPPER(sv.status::text) AS "Status", COALESCE(sv.feedback, '') AS "Feedback",
-                COALESCE(sv.notes, '') AS "Notes", COALESCE(p.full_name, '') AS "Agent"
+                COALESCE(sv.outcome_note, '') AS "Notes", COALESCE(p.full_name, '') AS "Agent"
          FROM public.site_visits sv
          LEFT JOIN public.leads l ON sv.lead_id = l.id
          LEFT JOIN public.properties pr ON sv.property_id = pr.id
