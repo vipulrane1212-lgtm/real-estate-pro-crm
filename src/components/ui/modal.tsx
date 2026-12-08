@@ -10,6 +10,8 @@ interface ModalProps {
   description?: string;
   children: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  closeOnBackdropClick?: boolean;
+  closeOnEscape?: boolean;
 }
 
 export function Modal({
@@ -19,6 +21,8 @@ export function Modal({
   description,
   children,
   maxWidth = 'md',
+  closeOnBackdropClick = false,
+  closeOnEscape = false,
 }: ModalProps) {
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
@@ -28,14 +32,14 @@ export function Modal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (closeOnEscape && e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', handleEscape);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleEscape);
     };
-  }, [isOpen]);
+  }, [isOpen, closeOnEscape]);
 
   if (!isOpen) return null;
 
@@ -49,10 +53,10 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto overscroll-contain">
-      {/* Backdrop */}
+      {/* Backdrop (clicking outside never discards form input) */}
       <div
         className="fixed inset-0 bg-slate-900/60 sm:backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={closeOnBackdropClick ? onClose : undefined}
       />
 
       {/* Modal Dialog: bottom sheet feel on mobile, centered card on sm+ */}

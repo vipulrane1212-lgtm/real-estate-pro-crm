@@ -271,10 +271,9 @@ export function LeadDetailDrawer({
 
   return (
     <>
-      {/* Backdrop (avoid heavy GPU blur on mobile for lag-free scroll) */}
+      {/* Backdrop (clicking outside never discards drawer input; use explicit Close button) */}
       <div
         className="fixed inset-0 z-40 bg-slate-900/50 sm:backdrop-blur-xs transition-opacity"
-        onClick={onClose}
       />
 
       {/* Slide-over Drawer: single smooth scroll container on mobile, pinned header + inner scroll on sm+ */}
