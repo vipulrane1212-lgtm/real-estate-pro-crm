@@ -58,7 +58,7 @@ export async function PATCH(
     }
 
     if (assigned_to !== undefined && canManageTeamVisits) {
-      values.push(assigned_to || null);
+      values.push(assigned_to === '__self__' || !assigned_to ? null : assigned_to);
       updates.push(`assigned_to = $${values.length}`);
     }
 

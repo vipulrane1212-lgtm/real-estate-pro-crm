@@ -311,10 +311,10 @@ export function SiteVisitsManagement() {
                   <div>
                     <span className="text-[10px] font-semibold uppercase text-slate-400">Assigned Agent</span>
                     <p className="font-semibold text-slate-800">
-                      {v.assigned_employee?.profile?.full_name || 'Agent'}
+                      {v.assigned_employee?.profile?.full_name || (v.assigned_to ? 'Agent' : 'Owner (Self)')}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {v.assigned_employee?.designation || 'Executive'}
+                      {v.assigned_employee?.designation || (v.assigned_to ? 'Executive' : 'Owner')}
                     </p>
                   </div>
                 </div>

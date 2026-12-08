@@ -183,18 +183,17 @@ export async function POST(request: Request) {
 
     // Determine assigned employee (cross-employee assignment restricted to Owner / reassign_leads)
     const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
-    let targetEmployeeId = canReassign ? assigned_to || assignedTo : auth.employeeId;
-    if (!targetEmployeeId) {
-      targetEmployeeId = leadCheck[0]?.assigned_to || auth.employeeId;
-    }
-    if (!targetEmployeeId && auth.isSuperAdmin) {
-      const fallbackEmp = await query<{ id: string }>(
-        'SELECT id FROM public.employees WHERE is_active = true ORDER BY created_at ASC LIMIT 1'
-      );
-      targetEmployeeId = fallbackEmp[0]?.id || null;
+    let targetEmployeeId: string | null = null;
+    if (auth.isSuperAdmin && (assigned_to === '__self__' || assignedTo === '__self__')) {
+      targetEmployeeId = null;
+    } else {
+      targetEmployeeId = canReassign ? assigned_to || assignedTo || null : auth.employeeId;
+      if (!targetEmployeeId) {
+        targetEmployeeId = leadCheck[0]?.assigned_to || auth.employeeId || null;
+      }
     }
 
-    if (!targetEmployeeId) {
+    if (!targetEmployeeId && !auth.isSuperAdmin) {
       return NextResponse.json({ error: 'Assigned employee is required' }, { status: 400 });
     }
 

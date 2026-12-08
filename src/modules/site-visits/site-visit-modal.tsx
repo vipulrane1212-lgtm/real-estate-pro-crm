@@ -57,7 +57,7 @@ export function SiteVisitModal({
       if (visitToEdit) {
         setLeadId(visitToEdit.lead_id);
         setPropertyId(visitToEdit.property_id);
-        setAssignedTo(visitToEdit.assigned_to || '');
+        setAssignedTo(visitToEdit.assigned_to || (isSuperAdmin ? '__self__' : ''));
         const dt = new Date(visitToEdit.visit_date);
         if (!isNaN(dt.getTime())) {
           const yyyy = dt.getFullYear();
@@ -258,6 +258,7 @@ export function SiteVisitModal({
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-hidden"
           >
             <option value="">-- Lead Default Assigned Agent --</option>
+            {isSuperAdmin && <option value="__self__">Owner (Self)</option>}
             {availableEmployees.map((emp) => (
               <option key={emp.id} value={emp.id}>
                 {emp.profile?.full_name || 'Agent'} ({emp.designation})

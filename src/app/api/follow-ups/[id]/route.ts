@@ -56,7 +56,7 @@ export async function PATCH(
     const values: unknown[] = [];
 
     if (assignedTo !== undefined && canManageTeamFollowUps) {
-      values.push(assignedTo || null);
+      values.push(assignedTo === '__self__' || !assignedTo ? null : assignedTo);
       updates.push(`assigned_to = $${values.length}`);
     }
 

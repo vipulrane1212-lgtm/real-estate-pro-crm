@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { FollowUp, FollowUpType } from '@/lib/supabase/types';
 import { Calendar, Clock, Phone, MapPin, MessageSquare, Users, Bell } from 'lucide-react';
+import { useAuth } from '@/modules/auth/auth-context';
 
 interface CreateFollowUpModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ export function CreateFollowUpModal({
   leads = [],
   employees = [],
 }: CreateFollowUpModalProps) {
+  const { isSuperAdmin } = useAuth();
   const isEdit = Boolean(followUpToEdit);
   const [leadId, setLeadId] = useState(initialLeadId || '');
   const [followUpType, setFollowUpType] = useState<FollowUpType>('call');
@@ -61,7 +63,7 @@ export function CreateFollowUpModal({
           setTime(`${hh}:${min}`);
         }
         setRemarks(followUpToEdit.remarks || '');
-        setAssignedTo(followUpToEdit.assigned_to || '');
+        setAssignedTo(followUpToEdit.assigned_to || (isSuperAdmin ? '__self__' : ''));
         setSetReminder(Boolean(followUpToEdit.reminder_at));
         setErrorMessage('');
       } else {
@@ -235,7 +237,7 @@ export function CreateFollowUpModal({
         </div>
 
         {/* Assign To (optional override) */}
-        {employees.length > 0 && (
+        {(employees.length > 0 || isSuperAdmin) && (
           <div>
             <label className="block text-xs font-semibold text-slate-700">Assign To Agent</label>
             <select
@@ -244,6 +246,7 @@ export function CreateFollowUpModal({
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-hidden bg-white"
             >
               <option value="">Default (Lead Owner or Self)</option>
+              {isSuperAdmin && <option value="__self__">Owner (Self)</option>}
               {employees.map(emp => (
                 <option key={emp.id} value={emp.id}>
                   {emp.profile?.full_name || 'Agent'}

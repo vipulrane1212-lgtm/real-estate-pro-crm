@@ -169,12 +169,17 @@ export async function POST(request: Request) {
 
     // Determine assigned employee (cross-employee assignment restricted to Owner / reassign_leads)
     const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
-    let targetEmployeeId = canReassign ? assignedTo : auth.employeeId;
-    if (!targetEmployeeId) {
-      targetEmployeeId = lead.assigned_to || auth.employeeId;
+    let targetEmployeeId: string | null = null;
+    if (auth.isSuperAdmin && assignedTo === '__self__') {
+      targetEmployeeId = null;
+    } else {
+      targetEmployeeId = canReassign ? assignedTo || null : auth.employeeId;
+      if (!targetEmployeeId) {
+        targetEmployeeId = lead.assigned_to || auth.employeeId || null;
+      }
     }
 
-    if (!targetEmployeeId) {
+    if (!targetEmployeeId && !auth.isSuperAdmin) {
       return NextResponse.json(
         { error: 'Please select a staff member or assign the lead first' },
         { status: 400 }
