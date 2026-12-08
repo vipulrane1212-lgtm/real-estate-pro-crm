@@ -602,6 +602,7 @@ export interface DocumentRecord {
   deal_id?: string | null;
   uploaded_by?: string | null;
   expiry_date?: string | null;
+  remarks?: string | null;
   created_at: string;
   updated_at: string;
   uploader?: {

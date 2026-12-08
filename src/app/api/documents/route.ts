@@ -81,6 +81,7 @@ export async function GET(request: Request) {
       const sIdx = params.length;
       conditions.push(`(
         d.title ILIKE $${sIdx} OR 
+        d.remarks ILIKE $${sIdx} OR 
         l.full_name ILIKE $${sIdx} OR 
         p.title ILIKE $${sIdx} OR 
         d.document_type ILIKE $${sIdx}
@@ -103,6 +104,7 @@ export async function GET(request: Request) {
         d.deal_id,
         d.uploaded_by,
         d.expiry_date,
+        d.remarks,
         d.created_at,
         d.updated_at,
         json_build_object(
@@ -158,6 +160,7 @@ export async function POST(request: Request) {
       property_id,
       deal_id,
       expiry_date,
+      remarks,
     } = body;
 
     if (!title || !title.trim()) {
@@ -205,10 +208,13 @@ export async function POST(request: Request) {
         property_id,
         deal_id,
         uploaded_by,
-        expiry_date
-      ) VALUES ($1, $2, $3, $4, $5, 'documents', $6, $7, $8, $9, $10)
+        expiry_date,
+        remarks
+      ) VALUES ($1, $2, $3, $4, $5, 'documents', $6, $7, $8, $9, $10, $11)
       RETURNING *
     `;
+
+    const normalizedRemarks = typeof remarks === 'string' && remarks.trim() ? remarks.trim() : null;
 
     const rows = await query<DocumentRecord>(sql, [
       title.trim(),
@@ -221,6 +227,7 @@ export async function POST(request: Request) {
       deal_id || null,
       auth.userId,
       expiry_date || null,
+      normalizedRemarks,
     ]);
 
     const createdDoc = rows[0];

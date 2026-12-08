@@ -317,9 +317,17 @@ export function DocumentsManagement() {
                             <span className="font-semibold text-slate-900 block truncate">
                               {doc.title}
                             </span>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] text-slate-400 block">
                               Added on {new Date(doc.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </span>
+                            {doc.remarks && (
+                              <span
+                                className="mt-0.5 block text-[11px] text-slate-600 truncate"
+                                title={doc.remarks}
+                              >
+                                {doc.remarks}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
