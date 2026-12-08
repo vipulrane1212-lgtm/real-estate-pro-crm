@@ -5,11 +5,13 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Calendar, Clock, MapPin, Building2, User, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/modules/auth/auth-context';
+import { SiteVisit } from '@/lib/supabase/types';
 
 interface SiteVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  visitToEdit?: SiteVisit | null;
   initialLeadId?: string;
   initialPropertyId?: string;
   leads?: Array<{ id: string; full_name: string; phone: string }>;
@@ -21,12 +23,14 @@ export function SiteVisitModal({
   isOpen,
   onClose,
   onSuccess,
+  visitToEdit,
   initialLeadId,
   initialPropertyId,
   leads = [],
   properties = [],
   employees = [],
 }: SiteVisitModalProps) {
+  const isEdit = Boolean(visitToEdit);
   const { isSuperAdmin, canModule } = useAuth();
   const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
 
@@ -50,17 +54,36 @@ export function SiteVisitModal({
 
   useEffect(() => {
     if (isOpen) {
-      if (initialLeadId) setLeadId(initialLeadId);
-      if (initialPropertyId) setPropertyId(initialPropertyId);
-
-      // Default to tomorrow 11:00 AM
-      const tmrw = new Date();
-      tmrw.setDate(tmrw.getDate() + 1);
-      setVisitDate(tmrw.toISOString().split('T')[0]);
-      setVisitTime('11:00');
-      setInterestLevel('warm');
-      setNotes('');
-      setErrorMessage('');
+      if (visitToEdit) {
+        setLeadId(visitToEdit.lead_id);
+        setPropertyId(visitToEdit.property_id);
+        setAssignedTo(visitToEdit.assigned_to || '');
+        const dt = new Date(visitToEdit.visit_date);
+        if (!isNaN(dt.getTime())) {
+          const yyyy = dt.getFullYear();
+          const mm = String(dt.getMonth() + 1).padStart(2, '0');
+          const dd = String(dt.getDate()).padStart(2, '0');
+          const hh = String(dt.getHours()).padStart(2, '0');
+          const min = String(dt.getMinutes()).padStart(2, '0');
+          setVisitDate(`${yyyy}-${mm}-${dd}`);
+          setVisitTime(`${hh}:${min}`);
+        }
+        setInterestLevel((visitToEdit.client_interest_level as 'hot' | 'warm' | 'cold') || 'warm');
+        setNotes(visitToEdit.feedback || visitToEdit.outcome_note || '');
+        setErrorMessage('');
+      } else {
+        setLeadId(initialLeadId || '');
+        setPropertyId(initialPropertyId || '');
+        setAssignedTo('');
+        // Default to tomorrow 11:00 AM
+        const tmrw = new Date();
+        tmrw.setDate(tmrw.getDate() + 1);
+        setVisitDate(tmrw.toISOString().split('T')[0]);
+        setVisitTime('11:00');
+        setInterestLevel('warm');
+        setNotes('');
+        setErrorMessage('');
+      }
 
       if (availableProperties.length === 0) {
         fetch('/api/properties')
@@ -80,11 +103,11 @@ export function SiteVisitModal({
           .catch((e) => console.error(e));
       }
     }
-  }, [isOpen, initialLeadId, initialPropertyId, canViewEmployees, availableEmployees.length, availableProperties.length]);
+  }, [isOpen, initialLeadId, initialPropertyId, visitToEdit, canViewEmployees, availableEmployees.length, availableProperties.length]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!leadId) {
+    if (!isEdit && !leadId) {
       setErrorMessage('Please select a client lead');
       return;
     }
@@ -101,27 +124,39 @@ export function SiteVisitModal({
     setErrorMessage('');
 
     try {
-      const res = await fetch('/api/site-visits', {
-        method: 'POST',
+      const endpoint = isEdit ? `/api/site-visits/${visitToEdit!.id}` : '/api/site-visits';
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lead_id: leadId,
-          property_id: propertyId,
-          assigned_to: assignedTo || null,
-          visit_date: visitDate,
-          time: visitTime,
-          client_interest_level: interestLevel,
-          notes: notes.trim() || null,
-        }),
+        body: JSON.stringify(
+          isEdit
+            ? {
+                property_id: propertyId,
+                assigned_to: assignedTo || undefined,
+                visit_date: visitDate,
+                time: visitTime,
+                client_interest_level: interestLevel,
+                feedback: notes.trim() || null,
+              }
+            : {
+                lead_id: leadId,
+                property_id: propertyId,
+                assigned_to: assignedTo || null,
+                visit_date: visitDate,
+                time: visitTime,
+                client_interest_level: interestLevel,
+                notes: notes.trim() || null,
+              }
+        ),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to schedule site visit');
+      if (!res.ok) throw new Error(data.error || `Failed to ${isEdit ? 'update' : 'schedule'} site visit`);
 
       onSuccess();
       onClose();
     } catch (err: unknown) {
-      setErrorMessage((err as Error).message || 'Failed to schedule visit');
+      setErrorMessage((err as Error).message || 'Failed to save visit');
     } finally {
       setIsSubmitting(false);
     }
@@ -131,8 +166,8 @@ export function SiteVisitModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Schedule Client Site Visit"
-      description="Assign an inspection for a property listing and register it on daily schedules."
+      title={isEdit ? 'Edit Site Visit' : 'Schedule Client Site Visit'}
+      description={isEdit ? 'Update visit timing, property listing, assigned executive, or notes.' : 'Assign an inspection for a property listing and register it on daily schedules.'}
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

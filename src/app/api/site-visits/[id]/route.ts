@@ -43,11 +43,24 @@ export async function PATCH(
       outcome_note,
       cancellation_reason,
       visit_date,
+      time,
+      property_id,
+      assigned_to,
       client_interest_level,
     } = body;
 
     const updates: string[] = [];
     const values: unknown[] = [];
+
+    if (property_id) {
+      values.push(property_id);
+      updates.push(`property_id = $${values.length}`);
+    }
+
+    if (assigned_to !== undefined && canManageTeamVisits) {
+      values.push(assigned_to || null);
+      updates.push(`assigned_to = $${values.length}`);
+    }
 
     if (status) {
       values.push(status);
@@ -74,7 +87,11 @@ export async function PATCH(
     }
 
     if (visit_date) {
-      values.push(visit_date);
+      let finalDateTime = visit_date;
+      if (typeof visit_date === 'string' && !visit_date.includes('T') && time) {
+        finalDateTime = `${visit_date}T${time}:00`;
+      }
+      values.push(finalDateTime);
       updates.push(`visit_date = $${values.length}`);
     }
 

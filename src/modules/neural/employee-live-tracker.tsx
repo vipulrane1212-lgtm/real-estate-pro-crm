@@ -583,7 +583,7 @@ export function EmployeeLiveTracker({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-amber-900 uppercase tracking-wider flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-amber-600" />
-                Active Deals & Brokerage Pipeline
+                Sale Property Brokerage Pipeline
               </h3>
               <span className="text-xs text-slate-500">
                 Pipeline Deals: <strong className="text-slate-900 font-bold">{deals.length}</strong>

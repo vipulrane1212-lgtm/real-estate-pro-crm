@@ -176,7 +176,7 @@ export function DealsManagement() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Deals & Brokerage Accounting
+              Sale Property Brokerage Accounting
             </h1>
             <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 whitespace-nowrap shrink-0">
               {deals.length} Closed Deals

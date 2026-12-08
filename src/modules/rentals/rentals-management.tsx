@@ -26,8 +26,10 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RentalModal } from './rental-modal';
+import { useAuth } from '@/modules/auth/auth-context';
 
 export function RentalsManagement() {
+  const { isSuperAdmin } = useAuth();
   const [rentals, setRentals] = useState<RentalRecord[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
@@ -36,6 +38,7 @@ export function RentalsManagement() {
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingRental, setEditingRental] = useState<RentalRecord | null>(null);
 
   // Renewal Modal
   const [renewalModalOpen, setRenewalModalOpen] = useState(false);
@@ -455,9 +458,23 @@ export function RentalsManagement() {
                       >
                         <IndianRupee className="h-3.5 w-3.5" /> Brokerage Ledger
                       </Link>
-                      <Button variant="outline" size="sm" onClick={() => openRenewalModal(rental)} className="flex-1">
-                        <RotateCcw className="h-3.5 w-3.5 mr-1" /> Renew
-                      </Button>
+                      {isSuperAdmin && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingRental(rental);
+                              setIsCreateModalOpen(true);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => openRenewalModal(rental)} className="flex-1">
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" /> Renew
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -631,21 +648,36 @@ export function RentalsManagement() {
                           <Link
                             href="/brokerage"
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                            title="Open Brokerage Ledger to record receipt"
+                            title="Open Sale Property Brokerage Ledger to record receipt"
                           >
                             <IndianRupee className="h-3.5 w-3.5" />
                             Collect
                             <ArrowUpRight className="h-3 w-3" />
                           </Link>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openRenewalModal(rental)}
-                            title="Renew Agreement (Extend 11 Months)"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                            Renew
-                          </Button>
+                          {isSuperAdmin && (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingRental(rental);
+                                  setIsCreateModalOpen(true);
+                                }}
+                                title="Edit Rental Agreement (Owner Only)"
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openRenewalModal(rental)}
+                                title="Renew Agreement (Extend 11 Months)"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                Renew
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -658,12 +690,17 @@ export function RentalsManagement() {
         )}
       </Card>
 
-      {/* New Rental Modal */}
+      {/* New / Edit Rental Modal */}
       <RentalModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        rentalToEdit={editingRental}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingRental(null);
+        }}
         onSuccess={() => {
-          setSuccessBanner('New rental agreement successfully registered.');
+          setSuccessBanner(editingRental ? 'Rental agreement updated successfully.' : 'New rental agreement successfully registered.');
+          setEditingRental(null);
           setTimeout(() => setSuccessBanner(''), 5000);
           fetchRentals();
         }}

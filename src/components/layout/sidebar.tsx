@@ -79,7 +79,7 @@ export function Sidebar({
         { name: 'Properties', href: '/properties', icon: Building2, visible: isSuperAdmin || canModule('properties', 'view') },
         { name: 'Rentals', href: '/rentals', icon: KeyRound, visible: isSuperAdmin || canModule('rentals', 'view') },
         { name: 'Client Projects', href: '/projects', icon: Layers, visible: isSuperAdmin || canModule('projects', 'view') },
-        { name: 'Brokerage & Deals', href: '/brokerage', icon: Percent, visible: isSuperAdmin || canModule('brokerage', 'view') },
+        { name: 'Sale Property Brokerage', href: '/brokerage', icon: Percent, visible: isSuperAdmin || canModule('brokerage', 'view') },
         { name: 'Documents', href: '/documents', icon: FileText, visible: isSuperAdmin || canModule('documents', 'view') },
       ],
     },

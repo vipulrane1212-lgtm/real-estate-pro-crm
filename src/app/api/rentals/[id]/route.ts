@@ -125,24 +125,84 @@ export async function PATCH(
     if (existingRental.length === 0) {
       return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
     }
-    const canManageTeamRentals =
-      auth.isSuperAdmin || canUsePrivilege(auth, 'edit_deals_brokerage');
-    if (!canManageTeamRentals && existingRental[0].agent_id !== auth.employeeId) {
-      return forbiddenResponse('Forbidden: You can only update your own rentals.');
+    if (!auth.isSuperAdmin) {
+      return forbiddenResponse('Forbidden: Only Owner can edit rental agreements.');
     }
 
     const body = await request.json();
-    const { status, notes, monthly_rent, deposit_amount, agreement_end_date } = body;
+    const {
+      property_id,
+      tenant_name,
+      tenant_phone,
+      tenant_email,
+      tenant_id,
+      owner_name,
+      owner_phone,
+      off_crm_broker_name,
+      off_crm_broker_phone,
+      agent_id,
+      status,
+      notes,
+      monthly_rent,
+      deposit_amount,
+      rent_due_day,
+      agreement_start_date,
+      agreement_end_date,
+      brokerage_type,
+      brokerage_months,
+      brokerage_percentage,
+      booking_amount,
+    } = body;
 
     const updates: string[] = [];
     const values: unknown[] = [];
 
+    if (property_id !== undefined) {
+      values.push(property_id);
+      updates.push(`property_id = $${values.length}`);
+    }
+    if (tenant_name !== undefined) {
+      values.push(String(tenant_name).trim());
+      updates.push(`tenant_name = $${values.length}`);
+    }
+    if (tenant_phone !== undefined) {
+      values.push(String(tenant_phone).trim());
+      updates.push(`tenant_phone = $${values.length}`);
+    }
+    if (tenant_email !== undefined) {
+      values.push(tenant_email ? String(tenant_email).trim() : null);
+      updates.push(`tenant_email = $${values.length}`);
+    }
+    if (tenant_id !== undefined) {
+      values.push(tenant_id ? String(tenant_id).trim() : null);
+      updates.push(`tenant_id = $${values.length}`);
+    }
+    if (owner_name !== undefined) {
+      values.push(owner_name ? String(owner_name).trim() : null);
+      updates.push(`owner_name = $${values.length}`);
+    }
+    if (owner_phone !== undefined) {
+      values.push(owner_phone ? String(owner_phone).trim() : null);
+      updates.push(`owner_phone = $${values.length}`);
+    }
+    if (off_crm_broker_name !== undefined) {
+      values.push(off_crm_broker_name ? String(off_crm_broker_name).trim() : null);
+      updates.push(`off_crm_broker_name = $${values.length}`);
+    }
+    if (off_crm_broker_phone !== undefined) {
+      values.push(off_crm_broker_phone ? String(off_crm_broker_phone).trim() : null);
+      updates.push(`off_crm_broker_phone = $${values.length}`);
+    }
+    if (agent_id !== undefined) {
+      values.push(agent_id || null);
+      updates.push(`agent_id = $${values.length}`);
+    }
     if (status !== undefined) {
       values.push(status);
       updates.push(`status = $${values.length}`);
     }
     if (notes !== undefined) {
-      values.push(notes ? notes.trim() : null);
+      values.push(notes ? String(notes).trim() : null);
       updates.push(`notes = $${values.length}`);
     }
     if (monthly_rent !== undefined) {
@@ -150,12 +210,56 @@ export async function PATCH(
       updates.push(`monthly_rent = $${values.length}`);
     }
     if (deposit_amount !== undefined) {
-      values.push(Number(deposit_amount));
+      values.push(Number(deposit_amount) || 0);
       updates.push(`deposit_amount = $${values.length}`);
+    }
+    if (rent_due_day !== undefined) {
+      values.push(Number(rent_due_day) || 5);
+      updates.push(`rent_due_day = $${values.length}`);
+    }
+    if (agreement_start_date !== undefined) {
+      values.push(agreement_start_date);
+      updates.push(`agreement_start_date = $${values.length}`);
     }
     if (agreement_end_date !== undefined) {
       values.push(agreement_end_date);
       updates.push(`agreement_end_date = $${values.length}`);
+    }
+    if (booking_amount !== undefined) {
+      values.push(Number(booking_amount) || 0);
+      updates.push(`booking_amount = $${values.length}`);
+    }
+
+    let computedBrokerage: number | undefined;
+    if (brokerage_type !== undefined || brokerage_months !== undefined || brokerage_percentage !== undefined || monthly_rent !== undefined) {
+      const currentRow = await query<{
+        monthly_rent: string;
+        brokerage_type: string;
+        brokerage_months: string | null;
+        brokerage_percentage: string | null;
+      }>(
+        'SELECT monthly_rent::text, brokerage_type, brokerage_months::text, brokerage_percentage::text FROM public.rentals WHERE id = $1 LIMIT 1',
+        [id]
+      );
+      const cur = currentRow[0];
+      const effRent = monthly_rent !== undefined ? Number(monthly_rent) : Number(cur?.monthly_rent || 0);
+      const effType = brokerage_type || cur?.brokerage_type || 'percentage';
+      const effMonths = brokerage_months !== undefined ? (brokerage_months !== null ? Number(brokerage_months) : null) : (cur?.brokerage_months ? Number(cur.brokerage_months) : null);
+      const effPct = brokerage_percentage !== undefined ? (brokerage_percentage !== null ? Number(brokerage_percentage) : null) : (cur?.brokerage_percentage ? Number(cur.brokerage_percentage) : null);
+
+      computedBrokerage =
+        effType === 'months'
+          ? Math.round(effRent * (effMonths || 0))
+          : Math.round((effRent * (effPct || 0)) / 100);
+
+      values.push(effType);
+      updates.push(`brokerage_type = $${values.length}`);
+      values.push(effMonths);
+      updates.push(`brokerage_months = $${values.length}`);
+      values.push(effPct);
+      updates.push(`brokerage_percentage = $${values.length}`);
+      values.push(computedBrokerage);
+      updates.push(`brokerage_amount = $${values.length}`);
     }
 
     if (updates.length === 0) {
@@ -173,6 +277,29 @@ export async function PATCH(
     const updated = await query<RentalRecord>(updateSql, values);
     if (updated.length === 0) {
       return NextResponse.json({ error: 'Rental not found' }, { status: 404 });
+    }
+
+    // Keep linked brokerage ledger synced if brokerage or agent changed
+    if (computedBrokerage !== undefined || agent_id !== undefined) {
+      const r = updated[0];
+      await query(
+        `UPDATE public.brokerage
+         SET total_brokerage = $1,
+             brokerage_type = $2,
+             brokerage_months = $3,
+             brokerage_percentage = $4,
+             agent_id = $5,
+             updated_at = now()
+         WHERE rental_id = $6`,
+        [
+          Number(r.brokerage_amount || 0),
+          r.brokerage_type || 'percentage',
+          r.brokerage_months ?? null,
+          r.brokerage_percentage ?? null,
+          r.agent_id || null,
+          id,
+        ]
+      );
     }
 
     return NextResponse.json({ success: true, rental: updated[0] });

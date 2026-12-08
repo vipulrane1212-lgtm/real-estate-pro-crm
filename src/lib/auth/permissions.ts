@@ -20,7 +20,7 @@ export const MODULE_CATALOG: Array<{
   { id: 'site_visits', label: 'Site Visits', description: 'On-site client inspections' },
   { id: 'calls', label: 'Calls', description: 'Dialer & call recordings' },
   { id: 'whatsapp', label: 'WhatsApp', description: 'Client WhatsApp messaging' },
-  { id: 'brokerage', label: 'Brokerage & Deals', description: 'Closed deals & commissions' },
+  { id: 'brokerage', label: 'Sale Property Brokerage', description: 'Closed deals & commissions' },
   { id: 'documents', label: 'Documents', description: 'KYC & agreement vault' },
   { id: 'attendance', label: 'Attendance', description: 'Daily check-in & check-out' },
   { id: 'accounts', label: 'Office Expenses', description: 'Office expense ledger & receipts' },

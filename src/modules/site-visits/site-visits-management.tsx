@@ -48,6 +48,7 @@ export function SiteVisitsManagement() {
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingVisit, setEditingVisit] = useState<SiteVisit | null>(null);
   const [completingVisit, setCompletingVisit] = useState<SiteVisit | null>(null);
 
   const fetchVisits = async () => {
@@ -333,6 +334,17 @@ export function SiteVisitsManagement() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingVisit(v);
+                        setIsCreateModalOpen(true);
+                      }}
+                      className="min-h-[36px] sm:min-h-0 sm:h-7 text-xs"
+                    >
+                      Edit
+                    </Button>
                     {v.status === 'scheduled' && (
                       <Button
                         size="sm"
@@ -358,10 +370,14 @@ export function SiteVisitsManagement() {
         </div>
       )}
 
-      {/* Schedule Modal */}
+      {/* Schedule / Edit Modal */}
       <SiteVisitModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        visitToEdit={editingVisit}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingVisit(null);
+        }}
         onSuccess={() => {
           fetchVisits();
         }}

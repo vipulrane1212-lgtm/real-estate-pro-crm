@@ -262,7 +262,7 @@ export function SalaryIncentiveSettings() {
                 <div className="rounded-lg bg-white p-3 border border-amber-200/80">
                   <p className="font-bold text-slate-900">1. What Counts as &ldquo;Business&rdquo;</p>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    • <strong>Collected / Paid Net Brokerage Receipts (Default):</strong> Credits employee &amp; company business only after net brokerage payments are actually received and recorded in <strong>Deals &amp; Brokerage</strong>, plus any Owner manual entries.<br />
+                    • <strong>Collected / Paid Net Brokerage Receipts (Default):</strong> Credits employee &amp; company business only after net brokerage payments are actually received and recorded in <strong>Sale Property Brokerage</strong>, plus any Owner manual entries.<br />
                     • <strong>Closed Brokerage &amp; Rental Commission:</strong> Counts gross brokerage immediately upon closing a deal or activating a rental.
                   </p>
                 </div>

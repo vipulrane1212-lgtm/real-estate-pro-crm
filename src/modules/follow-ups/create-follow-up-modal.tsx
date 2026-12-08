@@ -3,13 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { FollowUpType } from '@/lib/supabase/types';
+import { FollowUp, FollowUpType } from '@/lib/supabase/types';
 import { Calendar, Clock, Phone, MapPin, MessageSquare, Users, Bell } from 'lucide-react';
 
 interface CreateFollowUpModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  followUpToEdit?: FollowUp | null;
   initialLeadId?: string;
   initialLeadName?: string;
   leads?: Array<{ id: string; full_name: string; phone: string }>;
@@ -27,11 +28,13 @@ export function CreateFollowUpModal({
   isOpen,
   onClose,
   onSuccess,
+  followUpToEdit,
   initialLeadId,
   initialLeadName,
   leads = [],
   employees = [],
 }: CreateFollowUpModalProps) {
+  const isEdit = Boolean(followUpToEdit);
   const [leadId, setLeadId] = useState(initialLeadId || '');
   const [followUpType, setFollowUpType] = useState<FollowUpType>('call');
   const [date, setDate] = useState('');
@@ -44,20 +47,41 @@ export function CreateFollowUpModal({
 
   useEffect(() => {
     if (isOpen) {
-      if (initialLeadId) setLeadId(initialLeadId);
-      // Default date to tomorrow
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      setDate(tomorrow.toISOString().split('T')[0]);
-      setTime('11:00');
-      setRemarks('');
-      setErrorMessage('');
+      if (followUpToEdit) {
+        setLeadId(followUpToEdit.lead_id);
+        setFollowUpType(followUpToEdit.follow_up_type || 'call');
+        const dt = new Date(followUpToEdit.scheduled_at);
+        if (!isNaN(dt.getTime())) {
+          const yyyy = dt.getFullYear();
+          const mm = String(dt.getMonth() + 1).padStart(2, '0');
+          const dd = String(dt.getDate()).padStart(2, '0');
+          const hh = String(dt.getHours()).padStart(2, '0');
+          const min = String(dt.getMinutes()).padStart(2, '0');
+          setDate(`${yyyy}-${mm}-${dd}`);
+          setTime(`${hh}:${min}`);
+        }
+        setRemarks(followUpToEdit.remarks || '');
+        setAssignedTo(followUpToEdit.assigned_to || '');
+        setSetReminder(Boolean(followUpToEdit.reminder_at));
+        setErrorMessage('');
+      } else {
+        setLeadId(initialLeadId || '');
+        setFollowUpType('call');
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        setDate(tomorrow.toISOString().split('T')[0]);
+        setTime('11:00');
+        setRemarks('');
+        setAssignedTo('');
+        setSetReminder(true);
+        setErrorMessage('');
+      }
     }
-  }, [isOpen, initialLeadId]);
+  }, [isOpen, initialLeadId, followUpToEdit]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!leadId) {
+    if (!isEdit && !leadId) {
       setErrorMessage('Please select a client lead');
       return;
     }
@@ -75,28 +99,38 @@ export function CreateFollowUpModal({
         ? new Date(new Date(`${date}T${time}:00`).getTime() - 15 * 60000).toISOString()
         : null;
 
-      const res = await fetch('/api/follow-ups', {
-        method: 'POST',
+      const endpoint = isEdit ? `/api/follow-ups/${followUpToEdit!.id}` : '/api/follow-ups';
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          leadId,
-          scheduledAt,
-          followUpType,
-          remarks,
-          assignedTo: assignedTo || null,
-          reminderAt,
-        }),
+        body: JSON.stringify(
+          isEdit
+            ? {
+                scheduledAt,
+                followUpType,
+                remarks,
+                assignedTo: assignedTo || undefined,
+              }
+            : {
+                leadId,
+                scheduledAt,
+                followUpType,
+                remarks,
+                assignedTo: assignedTo || null,
+                reminderAt,
+              }
+        ),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to schedule follow-up');
+        throw new Error(data.error || `Failed to ${isEdit ? 'update' : 'schedule'} follow-up`);
       }
 
       onSuccess();
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error creating follow-up');
+      setErrorMessage(err instanceof Error ? err.message : 'Error saving follow-up');
     } finally {
       setIsSubmitting(false);
     }
@@ -106,8 +140,14 @@ export function CreateFollowUpModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={initialLeadName ? `Schedule Follow-up: ${initialLeadName}` : 'Schedule New Follow-up'}
-      description="Set a task, reminder, or meeting for client engagement."
+      title={
+        isEdit
+          ? `Edit Follow-up${followUpToEdit?.lead?.full_name ? `: ${followUpToEdit.lead.full_name}` : ''}`
+          : initialLeadName
+          ? `Schedule Follow-up: ${initialLeadName}`
+          : 'Schedule New Follow-up'
+      }
+      description={isEdit ? 'Update scheduled timing, type, assigned executive, or agenda notes.' : 'Set a task, reminder, or meeting for client engagement.'}
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -117,8 +157,8 @@ export function CreateFollowUpModal({
           </div>
         )}
 
-        {/* Lead Selection if not preselected */}
-        {!initialLeadId && (
+        {/* Lead Selection if not preselected and not editing */}
+        {!initialLeadId && !isEdit && (
           <div>
             <label className="block text-xs font-semibold text-slate-700">Select Client / Lead *</label>
             <select

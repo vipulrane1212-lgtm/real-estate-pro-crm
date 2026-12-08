@@ -56,6 +56,7 @@ export function FollowUpManagement() {
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingFollowUp, setEditingFollowUp] = useState<FollowUp | null>(null);
   const [completingFollowUp, setCompletingFollowUp] = useState<FollowUp | null>(null);
   const [outcomeNote, setOutcomeNote] = useState('');
   const [isSubmittingOutcome, setIsSubmittingOutcome] = useState(false);
@@ -387,6 +388,16 @@ export function FollowUpManagement() {
                       </div>
                     )}
 
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingFollowUp(f);
+                        setIsCreateModalOpen(true);
+                      }}
+                    >
+                      Edit
+                    </Button>
                     {!isCompleted && (
                       <Button
                         variant="gold"
@@ -409,10 +420,14 @@ export function FollowUpManagement() {
         </div>
       )}
 
-      {/* Create Modal */}
+      {/* Create / Edit Modal */}
       <CreateFollowUpModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        followUpToEdit={editingFollowUp}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingFollowUp(null);
+        }}
         onSuccess={fetchFollowUps}
         leads={leads}
         employees={employees}

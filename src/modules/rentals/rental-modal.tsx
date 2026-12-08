@@ -3,16 +3,18 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { Property, Employee, RentalStatus } from '@/lib/supabase/types';
+import { Property, Employee, RentalRecord, RentalStatus } from '@/lib/supabase/types';
 import { useAuth } from '@/modules/auth/auth-context';
 
 interface RentalModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  rentalToEdit?: RentalRecord | null;
 }
 
-export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
+export function RentalModal({ isOpen, onClose, onSuccess, rentalToEdit }: RentalModalProps) {
+  const isEdit = Boolean(rentalToEdit);
   const { isSuperAdmin, canModule } = useAuth();
   const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
 
@@ -82,10 +84,35 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
 
   useEffect(() => {
     if (isOpen) {
-      resetForm();
-      // Default dates
-      const today = new Date().toISOString().split('T')[0];
-      handleStartDateChange(today);
+      if (rentalToEdit) {
+        setSelectedPropertyId(rentalToEdit.property_id || '');
+        setTenantName(rentalToEdit.tenant_name || '');
+        setTenantPhone(rentalToEdit.tenant_phone || '');
+        setTenantEmail(rentalToEdit.tenant_email || '');
+        setTenantId(rentalToEdit.tenant_id || '');
+        setOwnerName(rentalToEdit.owner_name || '');
+        setOwnerPhone(rentalToEdit.owner_phone || '');
+        setOffCrmBrokerName(rentalToEdit.off_crm_broker_name || '');
+        setOffCrmBrokerPhone(rentalToEdit.off_crm_broker_phone || '');
+        setAgentId(rentalToEdit.agent_id || '');
+        setMonthlyRent(String(rentalToEdit.monthly_rent ?? ''));
+        setDepositAmount(String(rentalToEdit.deposit_amount ?? ''));
+        setRentDueDay(String(rentalToEdit.rent_due_day ?? '5'));
+        setStartDate(rentalToEdit.agreement_start_date || '');
+        setEndDate(rentalToEdit.agreement_end_date || '');
+        setBrokerageType(rentalToEdit.brokerage_type || 'months');
+        setBrokerageMonths(String(rentalToEdit.brokerage_months ?? '1'));
+        setBrokeragePct(String(rentalToEdit.brokerage_percentage ?? '2.0'));
+        setBookingAmount(String(rentalToEdit.booking_amount ?? ''));
+        setStatus(rentalToEdit.status || 'active');
+        setNotes(rentalToEdit.notes || '');
+        setErrorMessage('');
+      } else {
+        resetForm();
+        // Default dates
+        const today = new Date().toISOString().split('T')[0];
+        handleStartDateChange(today);
+      }
 
       // Load properties
       fetch('/api/properties')
@@ -109,7 +136,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
           .catch(console.error);
       }
     }
-  }, [isOpen, canViewEmployees]);
+  }, [isOpen, canViewEmployees, rentalToEdit]);
 
   // When property is selected, auto-fill owner & suggested rent
   const handlePropertyChange = (propId: string) => {
@@ -141,8 +168,9 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
           : Math.round((rentVal * (Number(brokeragePct) || 0)) / 100);
       void calculatedBrokerage;
 
-      const res = await fetch('/api/rentals', {
-        method: 'POST',
+      const endpoint = isEdit ? `/api/rentals/${rentalToEdit!.id}` : '/api/rentals';
+      const res = await fetch(endpoint, {
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           property_id: selectedPropertyId,
@@ -171,7 +199,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to create rental agreement');
+        throw new Error(data.error || `Failed to ${isEdit ? 'update' : 'create'} rental agreement`);
       }
 
       resetForm();
@@ -193,8 +221,8 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="New Rental Agreement"
-      description="Create a formal tenancy contract, link inventory property, and schedule monthly collection."
+      title={isEdit ? `Edit Rental Agreement #${rentalToEdit?.rental_number}` : 'New Rental Agreement'}
+      description={isEdit ? 'Update tenancy details, brokerage commission, dates, or status (Owner Only).' : 'Create a formal tenancy contract, link inventory property, and record brokerage.'}
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -601,7 +629,7 @@ export function RentalModal({ isOpen, onClose, onSuccess }: RentalModalProps) {
             size="sm"
             isLoading={isLoading}
           >
-            Register Rental Agreement
+            {isEdit ? 'Save Rental Changes' : 'Register Rental Agreement'}
           </Button>
         </div>
       </form>

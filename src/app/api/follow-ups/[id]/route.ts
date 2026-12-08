@@ -48,11 +48,17 @@ export async function PATCH(
     const remarks = body.remarks;
     const scheduledAt = body.scheduledAt || body.scheduled_at;
     const followUpType = body.followUpType || body.follow_up_type;
+    const assignedTo = body.assignedTo ?? body.assigned_to;
     const snoozedUntil = body.snoozedUntil || body.snoozed_until;
     const acknowledgedAt = body.acknowledgedAt || body.acknowledged_at;
 
     const updates: string[] = [];
     const values: unknown[] = [];
+
+    if (assignedTo !== undefined && canManageTeamFollowUps) {
+      values.push(assignedTo || null);
+      updates.push(`assigned_to = $${values.length}`);
+    }
 
     if (status !== undefined) {
       values.push(status);
