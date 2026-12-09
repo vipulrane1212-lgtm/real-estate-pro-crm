@@ -103,13 +103,16 @@ export async function GET(request: Request) {
           ORDER BY b.created_at DESC
           LIMIT 1
         ) as brokerage_ledger,
-        json_build_object(
-          'id', p.id,
-          'title', p.title,
-          'location', p.location,
-          'price', p.price,
-          'address', p.address
-        ) as property,
+        CASE
+          WHEN p.id IS NOT NULL THEN json_build_object(
+            'id', p.id,
+            'title', p.title,
+            'location', p.location,
+            'price', p.price,
+            'address', p.address
+          )
+          ELSE NULL
+        END as property,
         json_build_object(
           'id', e.id,
           'designation', e.designation,
@@ -133,7 +136,7 @@ export async function GET(request: Request) {
           '[]'
         ) as payments
       FROM public.rentals r
-      JOIN public.properties p ON r.property_id = p.id
+      LEFT JOIN public.properties p ON r.property_id = p.id
       LEFT JOIN public.employees e ON r.agent_id = e.id
       LEFT JOIN public.profiles prof ON e.user_id = prof.id
       LEFT JOIN public.rent_payments rp ON rp.rental_id = r.id
@@ -202,8 +205,16 @@ export async function POST(request: Request) {
       notes,
     } = body;
 
-    if (!property_id) {
-      return NextResponse.json({ error: 'Property is required for rental' }, { status: 400 });
+    const normalizedPropertyId =
+      property_id && property_id !== '__other__' && String(property_id).trim()
+        ? String(property_id).trim()
+        : null;
+
+    if (!normalizedPropertyId && (!notes || !String(notes).trim())) {
+      return NextResponse.json(
+        { error: 'Please enter property details in Notes / Remarks when selecting Other Property.' },
+        { status: 400 }
+      );
     }
     if (!tenant_name || !tenant_name.trim()) {
       return NextResponse.json({ error: 'Tenant name is required' }, { status: 400 });
@@ -292,7 +303,7 @@ export async function POST(request: Request) {
     `;
 
     const inserted = await query<RentalRecord>(insertSql, [
-      property_id,
+      normalizedPropertyId,
       tenant_name.trim(),
       tenant_phone.trim(),
       tenant_email ? tenant_email.trim() : null,

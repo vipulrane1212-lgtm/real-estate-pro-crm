@@ -163,9 +163,9 @@ export async function GET() {
         COALESCE(r.owner_name, 'Owner') as owner_name,
         TO_CHAR(r.agreement_end_date, 'YYYY-MM-DD') as expiry_date,
         (r.agreement_end_date - CURRENT_DATE) as days_remaining,
-        COALESCE(p.title, 'Rental Property') as property_title
+        COALESCE(p.title, 'Other Property') as property_title
       FROM public.rentals r
-      JOIN public.properties p ON r.property_id = p.id
+      LEFT JOIN public.properties p ON r.property_id = p.id
       WHERE r.status = 'active'
         AND r.agreement_end_date <= (CURRENT_DATE + INTERVAL '30 days')
         ${rentalOwnerCond}

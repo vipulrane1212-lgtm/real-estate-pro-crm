@@ -736,7 +736,7 @@ export type RentalStatus = 'active' | 'pending_booking' | 'notice_period' | 'com
 export interface RentalRecord {
   id: string;
   rental_number: number;
-  property_id: string;
+  property_id: string | null;
   tenant_name: string;
   tenant_phone: string;
   tenant_email?: string | null;

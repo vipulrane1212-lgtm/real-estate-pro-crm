@@ -147,23 +147,37 @@ export function AttendanceManagement() {
           params.set('to', toDate);
         }
 
-        const res = await fetch(`/api/attendance?${params.toString()}`);
+        const res = await fetch(`/api/attendance?${params.toString()}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           const list: AttendanceRecord[] = data.attendance || [];
           setAttendanceList(list);
           if (data.summary) setSummary(data.summary);
 
-          if (!canSeeTeam) {
-            const todayMatch = list.find((a) => a.date === todayStr) || null;
-            setMyTodayRecord(todayMatch);
+          if (employee?.id) {
+            const todayMatch = list.find((a) => a.date === todayStr && a.employee_id === employee.id);
+            if (todayMatch) {
+              setMyTodayRecord(todayMatch);
+            } else if (canSeeTeam) {
+              // Admin/manager viewing a past date or filtered staff still needs their own today punch status
+              const myRes = await fetch(
+                `/api/attendance?date=${todayStr}&employee_id=${employee.id}`,
+                { cache: 'no-store' }
+              );
+              if (myRes.ok) {
+                const myData = await myRes.json();
+                setMyTodayRecord((myData.attendance && myData.attendance[0]) || null);
+              }
+            } else {
+              setMyTodayRecord(null);
+            }
           }
         }
 
         if (canSeeTeam) {
           const repParams = new URLSearchParams({ month: selectedMonth });
           if (selectedEmployeeId !== 'all') repParams.set('employee_id', selectedEmployeeId);
-          const repRes = await fetch(`/api/attendance/report?${repParams.toString()}`);
+          const repRes = await fetch(`/api/attendance/report?${repParams.toString()}`, { cache: 'no-store' });
           if (repRes.ok) {
             const repData = await repRes.json();
             setMonthlyData({ summary: repData.summary || [] });
@@ -179,6 +193,7 @@ export function AttendanceManagement() {
     [
       authLoading,
       canSeeTeam,
+      employee?.id,
       dateFilterMode,
       selectedDate,
       fromDate,
@@ -386,6 +401,7 @@ export function AttendanceManagement() {
                     <th className="py-2.5 px-4">Status</th>
                     <th className="py-2.5 px-4">Check-In</th>
                     <th className="py-2.5 px-4">Check-Out</th>
+                    <th className="py-2.5 px-4">Selfie Proof</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -416,6 +432,31 @@ export function AttendanceManagement() {
                           {rec.check_out
                             ? new Date(rec.check_out).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
                             : 'Pending'}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <div className="flex items-center gap-2">
+                            {rec.check_in_selfie_url && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPhotoUrl(rec.check_in_selfie_url!)}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <Camera className="h-3 w-3 text-emerald-600" /> In
+                              </button>
+                            )}
+                            {rec.check_out_selfie_url && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPhotoUrl(rec.check_out_selfie_url!)}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <Camera className="h-3 w-3 text-rose-600" /> Out
+                              </button>
+                            )}
+                            {!rec.check_in_selfie_url && !rec.check_out_selfie_url && (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

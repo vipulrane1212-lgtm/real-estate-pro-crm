@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lead, LeadHistoryItem, LeadStatus, Property } from '@/lib/supabase/types';
 import { formatLeadTypeLabel } from '@/lib/leads/lead-types';
+import { lockBodyScroll } from '@/lib/ui/scroll-lock';
 import { MatchedPropertyResult } from '@/app/api/properties/matched/route';
 import { CreateFollowUpModal } from '@/modules/follow-ups/create-follow-up-modal';
 import { LogCallModal } from '@/modules/calls/log-call-modal';
@@ -129,13 +130,13 @@ export function LeadDetailDrawer({
   // Clean body scroll lock while drawer is open; always restore on close/unmount
   useEffect(() => {
     if (!isDrawerActive) return;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', handleEsc);
     return () => {
-      document.body.style.overflow = '';
+      unlockScroll();
       window.removeEventListener('keydown', handleEsc);
     };
   }, [isDrawerActive]);

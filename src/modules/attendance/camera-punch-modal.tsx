@@ -31,8 +31,10 @@ export function CameraPunchModal({
 }: CameraPunchModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isVideoReady, setIsVideoReady] = useState(false);
   const [selfieBase64, setSelfieBase64] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isCameraStarting, setIsCameraStarting] = useState(false);
@@ -46,17 +48,24 @@ export function CameraPunchModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Clean up camera stream on close
+  // Clean up camera stream on close or unmount (uses ref to avoid stale closure)
   const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setStream(null);
+    setIsVideoReady(false);
   };
 
   const startCamera = async () => {
+    stopCamera();
     setIsCameraStarting(true);
     setCameraError(null);
+    setIsVideoReady(false);
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Camera access is not supported by your browser.');
@@ -71,9 +80,11 @@ export function CameraPunchModal({
         audio: false,
       });
 
+      streamRef.current = mediaStream;
       setStream(mediaStream);
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
+        videoRef.current.play().catch(() => {});
       }
     } catch (err: unknown) {
       console.error('Camera initialization error:', err);
@@ -148,21 +159,31 @@ export function CameraPunchModal({
   useEffect(() => {
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
+      videoRef.current.play().catch(() => {});
     }
   }, [stream]);
 
   const handleCaptureSelfie = () => {
     if (!videoRef.current) return;
     const video = videoRef.current;
+    if (!video.videoWidth || !video.videoHeight) {
+      setErrorMessage('Camera feed is still initializing. Please wait a second and try again.');
+      return;
+    }
 
     const canvas = canvasRef.current || document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
 
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      if (!dataUrl || dataUrl.length < 100) {
+        setErrorMessage('Failed to capture selfie frame. Please try again.');
+        return;
+      }
+      setErrorMessage('');
       setSelfieBase64(dataUrl);
       // Stop live stream after photo taken to save battery
       stopCamera();
@@ -253,6 +274,8 @@ export function CameraPunchModal({
               autoPlay
               playsInline
               muted
+              onLoadedMetadata={() => setIsVideoReady(true)}
+              onCanPlay={() => setIsVideoReady(true)}
               className="h-full w-full object-cover"
             />
           )}
@@ -304,7 +327,7 @@ export function CameraPunchModal({
               type="button"
               size="sm"
               onClick={handleCaptureSelfie}
-              disabled={!stream || isCameraStarting}
+              disabled={!stream || isCameraStarting || !isVideoReady}
               className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs"
             >
               <Camera className="mr-1.5 h-4 w-4" /> Capture Live Selfie

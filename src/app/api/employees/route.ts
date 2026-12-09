@@ -31,8 +31,10 @@ export async function GET(request: Request) {
     const canReadDirectory =
       auth.isSuperAdmin ||
       canAccessModule(auth, 'employees', 'view') ||
+      canAccessModule(auth, 'attendance', 'edit') ||
       canUsePrivilege(auth, 'reassign_leads') ||
       canUsePrivilege(auth, 'view_all_leads') ||
+      canUsePrivilege(auth, 'view_team_analytics') ||
       canUsePrivilege(auth, 'edit_deals_brokerage');
 
     if (!canReadDirectory) {

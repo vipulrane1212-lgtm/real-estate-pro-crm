@@ -366,10 +366,10 @@ export function RentalsManagement() {
                           #RNT-{rental.rental_number}
                         </span>
                         <h4 className="text-sm font-bold text-slate-900 truncate">
-                          {rental.property?.title || 'Property'}
+                          {rental.property?.title || 'Other Property'}
                         </h4>
                         <p className="text-xs text-slate-500 truncate">
-                          {rental.property?.location || rental.property?.address || '—'}
+                          {rental.property?.location || rental.property?.address || rental.notes || '—'}
                         </p>
                       </div>
                       <Badge
@@ -513,10 +513,10 @@ export function RentalsManagement() {
                           </span>
                         </div>
                         <div className="font-medium text-slate-800 mt-0.5">
-                          {rental.property?.title || 'Property'}
+                          {rental.property?.title || 'Other Property'}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {rental.property?.location || rental.property?.address || '—'}
+                          {rental.property?.location || rental.property?.address || rental.notes || '—'}
                         </div>
                       </td>
 

@@ -56,8 +56,14 @@ export async function POST(request: Request) {
 
     // Handle base64 camera snapshot saved to local uploads
     if (!finalSelfieUrl && selfie_base64) {
-      const base64Data = selfie_base64.replace(/^data:image\/\w+;base64,/, '');
+      const base64Data = String(selfie_base64).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
       const buffer = Buffer.from(base64Data, 'base64');
+      if (!buffer || buffer.length < 100) {
+        return NextResponse.json(
+          { error: 'Captured selfie image was empty. Please retake your live selfie.' },
+          { status: 400 }
+        );
+      }
       const timestamp = Date.now();
       const filename = `checkout-${timestamp}.jpg`;
       const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'attendance', auth.userId);

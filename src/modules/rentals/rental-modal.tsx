@@ -85,7 +85,7 @@ export function RentalModal({ isOpen, onClose, onSuccess, rentalToEdit }: Rental
   useEffect(() => {
     if (isOpen) {
       if (rentalToEdit) {
-        setSelectedPropertyId(rentalToEdit.property_id || '');
+        setSelectedPropertyId(rentalToEdit.property_id || '__other__');
         setTenantName(rentalToEdit.tenant_name || '');
         setTenantPhone(rentalToEdit.tenant_phone || '');
         setTenantEmail(rentalToEdit.tenant_email || '');
@@ -168,12 +168,17 @@ export function RentalModal({ isOpen, onClose, onSuccess, rentalToEdit }: Rental
           : Math.round((rentVal * (Number(brokeragePct) || 0)) / 100);
       void calculatedBrokerage;
 
+      const isOtherProperty = selectedPropertyId === '__other__';
+      if (isOtherProperty && !notes.trim()) {
+        throw new Error('Please enter property details in Notes / Remarks for Other Property.');
+      }
+
       const endpoint = isEdit ? `/api/rentals/${rentalToEdit!.id}` : '/api/rentals';
       const res = await fetch(endpoint, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          property_id: selectedPropertyId,
+          property_id: isOtherProperty ? null : selectedPropertyId,
           tenant_name: tenantName,
           tenant_phone: tenantPhone,
           tenant_email: tenantEmail || null,
@@ -244,12 +249,29 @@ export function RentalModal({ isOpen, onClose, onSuccess, rentalToEdit }: Rental
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden bg-white"
           >
             <option value="">-- Choose a Property --</option>
+            <option value="__other__">Other Property</option>
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title} ({p.property_code || 'PROP'}) - {p.location || p.city} [₹{p.price?.toLocaleString('en-IN')}]
               </option>
             ))}
           </select>
+
+          {selectedPropertyId === '__other__' && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+              <label className="block text-xs font-semibold text-slate-800">
+                Other Property Notes / Remarks *
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+                placeholder="Enter property address, society/building name, flat/shop details, or remarks..."
+              />
+            </div>
+          )}
         </div>
 
         {/* Tenant Details */}
@@ -601,18 +623,20 @@ export function RentalModal({ isOpen, onClose, onSuccess, rentalToEdit }: Rental
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700">
-            Agreement Notes / Special Clauses
-          </label>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
-            placeholder="e.g. 10% annual escalation, 1 month notice period required..."
-          />
-        </div>
+        {selectedPropertyId !== '__other__' && (
+          <div>
+            <label className="block text-xs font-medium text-slate-700">
+              Agreement Notes / Special Clauses
+            </label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-hidden"
+              placeholder="e.g. 10% annual escalation, 1 month notice period required..."
+            />
+          </div>
+        )}
 
         <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
           <Button

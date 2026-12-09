@@ -81,7 +81,7 @@ export async function GET(
           '[]'
         ) as payments
       FROM public.rentals r
-      JOIN public.properties p ON r.property_id = p.id
+      LEFT JOIN public.properties p ON r.property_id = p.id
       LEFT JOIN public.employees e ON r.agent_id = e.id
       LEFT JOIN public.profiles prof ON e.user_id = prof.id
       LEFT JOIN public.rent_payments rp ON rp.rental_id = r.id
@@ -158,7 +158,11 @@ export async function PATCH(
     const values: unknown[] = [];
 
     if (property_id !== undefined) {
-      values.push(property_id);
+      const normalizedPropId =
+        property_id && property_id !== '__other__' && String(property_id).trim()
+          ? String(property_id).trim()
+          : null;
+      values.push(normalizedPropId);
       updates.push(`property_id = $${values.length}`);
     }
     if (tenant_name !== undefined) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Building2,
   Phone,
@@ -24,6 +24,7 @@ import { useAuth } from '@/modules/auth/auth-context';
 export function CompanySettingsForm() {
   const { isSuperAdmin } = useAuth();
   const isOwner = isSuperAdmin;
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [formData, setFormData] = useState({
     companyName: 'Diksha Real Estate',
@@ -109,6 +110,7 @@ export function CompanySettingsForm() {
       });
     } finally {
       setIsUploading(false);
+      if (e.target) e.target.value = '';
     }
   };
 
@@ -241,19 +243,25 @@ export function CompanySettingsForm() {
 
                 {isOwner && (
                   <div className="flex-1">
-                    <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,.svg"
+                      onChange={handleFileUpload}
+                      disabled={isUploading}
+                      className="sr-only"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={isUploading}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                    >
                       <Upload className="h-3.5 w-3.5 text-slate-500" />
-                      <span>{isUploading ? 'Uploading...' : 'Upload New Logo'}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                        onChange={handleFileUpload}
-                        disabled={isUploading}
-                        className="hidden"
-                      />
-                    </label>
+                      <span>{isUploading ? 'Uploading...' : 'Browse Gallery / Upload Logo'}</span>
+                    </button>
                     <p className="mt-1.5 text-[11px] text-slate-500">
-                      Recommended: PNG, SVG, or WEBP with transparent background. Max 5MB.
+                      Choose an image from your device gallery or files (PNG, JPG, WEBP, SVG). Max 5MB.
                     </p>
                   </div>
                 )}
