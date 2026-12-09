@@ -14,7 +14,7 @@ import {
   Building,
   ArrowUpRight,
 } from 'lucide-react';
-import { DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
+import { DashboardActivityItem, DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
@@ -31,10 +31,11 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ userName }: DashboardShellProps) {
-  const { isSuperAdmin, canModule } = useAuth();
+  const { isSuperAdmin, canModule, isLoading: authLoading } = useAuth();
   const canSeeExpenses = isSuperAdmin || canModule('accounts', 'view');
   const { showDemoData } = useDemoData();
   const [leadsBySource, setLeadsBySource] = useState<Array<{ source: string; count: number }>>([]);
+  const [recentActivity, setRecentActivity] = useState<DashboardActivityItem[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     totalLeads: 0,
     newLeads: 0,
@@ -61,8 +62,8 @@ export function DashboardShell({ userName }: DashboardShellProps) {
     try {
       setIsRefreshing(true);
       const requests: [Promise<Response>, Promise<Response> | null] = [
-        fetch(`/api/dashboard/stats?include_demo=${showDemoData}`),
-        canSeeExpenses ? fetch('/api/expenses') : null,
+        fetch(`/api/dashboard/stats?include_demo=${showDemoData}`, { cache: 'no-store' }),
+        canSeeExpenses ? fetch('/api/expenses', { cache: 'no-store' }) : null,
       ];
 
       const resStats = await requests[0];
@@ -75,6 +76,9 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         }
         if (data.leadsBySource) {
           setLeadsBySource(data.leadsBySource);
+        }
+        if (Array.isArray(data.recentActivity)) {
+          setRecentActivity(data.recentActivity);
         }
         setOwnerFinancials(data.ownerFinancials || null);
       }
@@ -96,11 +100,23 @@ export function DashboardShell({ userName }: DashboardShellProps) {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     fetchStats();
     const handleToggle = () => fetchStats();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchStats();
+      }
+    };
     window.addEventListener('diksha_demo_toggle', handleToggle);
-    return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [showDemoData, canSeeExpenses]);
+    window.addEventListener('focus', handleToggle);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('diksha_demo_toggle', handleToggle);
+      window.removeEventListener('focus', handleToggle);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [showDemoData, canSeeExpenses, authLoading]);
 
   const metricCards = [
     {
@@ -281,18 +297,66 @@ export function DashboardShell({ userName }: DashboardShellProps) {
               </div>
             </CardHeader>
 
-            {/* Empty state when no database records exist */}
-            <div className="py-8">
-              <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 p-8 text-center">
-                <FolderGit2 className="h-8 w-8 text-slate-400" />
-                <h4 className="mt-2 text-sm font-semibold text-slate-800">
-                  No data yet
-                </h4>
-                <p className="mt-1 text-xs text-slate-500 max-w-xs">
-                  Activity will appear automatically once team members create leads or schedule follow-ups.
-                </p>
+            {/* Real database activity stream */}
+            {isLoading ? (
+              <div className="space-y-3 py-4">
+                <div className="h-12 animate-pulse rounded-lg bg-slate-100" />
+                <div className="h-12 animate-pulse rounded-lg bg-slate-100" />
+                <div className="h-12 animate-pulse rounded-lg bg-slate-100" />
               </div>
-            </div>
+            ) : recentActivity.length === 0 ? (
+              <div className="py-8">
+                <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 p-8 text-center">
+                  <FolderGit2 className="h-8 w-8 text-slate-400" />
+                  <h4 className="mt-2 text-sm font-semibold text-slate-800">
+                    No activity yet
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-500 max-w-xs">
+                    Activity will appear automatically once team members create leads or schedule follow-ups.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentActivity.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-slate-900">
+                          {item.title}
+                        </span>
+                        {item.lead_name && (
+                          <Link
+                            href="/leads"
+                            className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
+                          >
+                            {item.lead_name}
+                          </Link>
+                        )}
+                      </div>
+                      {item.description && (
+                        <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">
+                          {item.description}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {item.actor_name ? `By ${item.actor_name}` : 'System'} •{' '}
+                        {new Date(item.created_at).toLocaleString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
 

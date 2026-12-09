@@ -105,12 +105,30 @@ export async function GET(request: Request) {
       if (leadType === 'buy' && (propType === 'new_project' || propType === 'resale')) {
         score += 25;
         reasons.push(`Listing category matched: ${propType === 'new_project' ? 'New Project' : 'Resale'}`);
+      } else if (leadType === 'new_project' && propType === 'new_project') {
+        score += 25;
+        reasons.push('New Project launch inventory match');
+      } else if (leadType === 'new_project' && propType === 'resale') {
+        score += 15;
+        reasons.push('Residential purchase inventory match');
       } else if (leadType === 'rent' && propType === 'rental') {
         score += 25;
         reasons.push(`Rental property match`);
-      } else if (leadType === 'commercial' && propType === 'commercial') {
+      } else if (
+        (leadType === 'commercial' ||
+          leadType === 'commercial_rent' ||
+          leadType === 'commercial_sell' ||
+          leadType === 'commercial_new_project') &&
+        propType === 'commercial'
+      ) {
         score += 25;
         reasons.push(`Commercial asset match`);
+      } else if (leadType === 'commercial_rent' && propType === 'rental') {
+        score += 18;
+        reasons.push('Commercial / rental inventory match');
+      } else if (leadType === 'commercial_new_project' && propType === 'new_project') {
+        score += 18;
+        reasons.push('New project inventory match');
       } else if (leadType === 'sell' && (propType === 'resale' || propType === 'new_project')) {
         score += 20;
         reasons.push(`Sell lead inventory match`);

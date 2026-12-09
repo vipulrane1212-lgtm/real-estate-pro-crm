@@ -3,6 +3,7 @@ import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
 import { findDuplicateLead, normalizePhone } from '@/lib/leads/duplicate-check';
+import { normalizeLeadType } from '@/lib/leads/lead-types';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 
 export const dynamic = 'force-dynamic';
@@ -284,7 +285,13 @@ export async function POST(request: Request) {
 
     // Determine assigned employee (non-privileged employees can only create leads under self)
     const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
-    let targetAssignedTo = canReassign ? assigned_to || null : auth.employeeId;
+    const canSeeAllLeads = auth.isSuperAdmin || canUsePrivilege(auth, 'view_all_leads');
+    const requestedAssignee =
+      typeof assigned_to === 'string' && assigned_to.trim() ? assigned_to.trim() : null;
+    const targetAssignedTo = canReassign
+      ? requestedAssignee || (!canSeeAllLeads ? auth.employeeId : null)
+      : auth.employeeId;
+    const normalizedLeadType = normalizeLeadType(lead_type);
 
     // Normalized phone
     const { normalized } = normalizePhone(phone);
@@ -319,7 +326,7 @@ export async function POST(request: Request) {
       email?.trim() || null,
       finalPhone,
       alternate_phone?.trim() || null,
-      lead_type || 'buy',
+      normalizedLeadType,
       status || 'new',
       source || 'manual',
       source_detail?.trim() || null,

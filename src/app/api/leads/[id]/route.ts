@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
+import { normalizeLeadType } from '@/lib/leads/lead-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,10 +136,12 @@ export async function PUT(
 
     // Only Super Admin or users with 'reassign_leads' permission can reassign leads
     const canReassign = auth.isSuperAdmin || canUsePrivilege(auth, 'reassign_leads');
-    let targetAssignedTo = assigned_to;
-    if (!canReassign && assigned_to !== existing.assigned_to) {
+    let targetAssignedTo =
+      typeof assigned_to === 'string' && !assigned_to.trim() ? null : assigned_to || null;
+    if (!canReassign && targetAssignedTo !== existing.assigned_to) {
       targetAssignedTo = existing.assigned_to;
     }
+    const normalizedLeadType = normalizeLeadType(lead_type);
 
     const updateSql = `
       UPDATE public.leads
@@ -168,7 +171,7 @@ export async function PUT(
       phone.trim(),
       email ? email.trim() : null,
       alternate_phone ? alternate_phone.trim() : null,
-      lead_type,
+      normalizedLeadType,
       status,
       source,
       budget_min !== null && budget_min !== undefined ? Number(budget_min) : null,

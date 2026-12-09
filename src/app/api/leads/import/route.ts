@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { findDuplicateLead } from '@/lib/leads/duplicate-check';
+import { normalizeLeadType } from '@/lib/leads/lead-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -214,9 +215,7 @@ export async function POST(request: Request) {
       let sanitizedSource = row.source?.replace(/\s+/g, '_') || 'csv';
       if (!validSources.includes(sanitizedSource)) sanitizedSource = 'csv';
 
-      const validTypes = ['buy', 'sell', 'rent', 'commercial'];
-      let sanitizedType = row.leadType || 'buy';
-      if (!validTypes.includes(sanitizedType)) sanitizedType = 'buy';
+      const sanitizedType = normalizeLeadType(row.leadType);
 
       const assignedEmployeeId = canReassign ? null : auth.employeeId;
 

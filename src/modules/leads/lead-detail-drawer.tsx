@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Lead, LeadHistoryItem, LeadStatus, Property } from '@/lib/supabase/types';
+import { formatLeadTypeLabel } from '@/lib/leads/lead-types';
 import { MatchedPropertyResult } from '@/app/api/properties/matched/route';
 import { CreateFollowUpModal } from '@/modules/follow-ups/create-follow-up-modal';
 import { LogCallModal } from '@/modules/calls/log-call-modal';
@@ -568,7 +569,7 @@ export function LeadDetailDrawer({
                     Smart Inventory Matches
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Automatically matched by Location, Category ({lead.lead_type.toUpperCase()}), Budget (±15%), and BHK.
+                    Automatically matched by Location, Category ({formatLeadTypeLabel(lead.lead_type)}), Budget (±15%), and BHK.
                   </p>
                 </div>
                 <Button
@@ -789,7 +790,7 @@ export function LeadDetailDrawer({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <span className="text-slate-400 block">Lead Category</span>
-                    <span className="font-semibold uppercase text-slate-800">{lead.lead_type}</span>
+                    <span className="font-semibold uppercase text-slate-800">{formatLeadTypeLabel(lead.lead_type)}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Lead Source</span>

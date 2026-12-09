@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext, canUsePrivilege } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
-import { DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
+import { DashboardActivityItem, DashboardStats, OwnerDashboardFinancials } from '@/lib/supabase/types';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
 import { computeOwnerDashboardFinancials } from '@/lib/payroll/monthly-automation';
 
@@ -27,14 +27,16 @@ export async function GET(request: Request) {
     const dealDemoCond = includeDemo ? '' : 'AND (is_demo IS FALSE OR is_demo IS NULL)';
     const propDemoCond = includeDemo ? '' : 'AND (is_demo IS FALSE OR is_demo IS NULL)';
 
-    const today = new Date().toISOString().split('T')[0];
-
     let totalLeadsRes,
       newLeadsRes,
       pendingFollowUpsRes,
       siteVisitsTodayRes,
       closedDealsRes,
-      leadsBySourceRows;
+      leadsBySourceRows,
+      recentActivityRows: DashboardActivityItem[];
+
+    const historyDemoCond = includeDemo ? '' : 'AND (lh.is_demo IS FALSE OR lh.is_demo IS NULL)';
+    const historyWhereDemo = includeDemo ? '' : 'WHERE (lh.is_demo IS FALSE OR lh.is_demo IS NULL)';
 
     if (!canSeeTeamStats) {
       const empId = auth.employeeId;
@@ -49,6 +51,7 @@ export async function GET(request: Request) {
             availableProperties: 0,
           },
           leadsBySource: [],
+          recentActivity: [],
           includeDemo,
         });
       }
@@ -60,6 +63,7 @@ export async function GET(request: Request) {
         siteVisitsTodayRes,
         closedDealsRes,
         leadsBySourceRows,
+        recentActivityRows,
       ] = await Promise.all([
         query<{ count: string }>(
           `SELECT COUNT(*) as count FROM public.leads WHERE assigned_to = $1 ${leadDemoCond}`,
@@ -74,8 +78,8 @@ export async function GET(request: Request) {
           [empId, 'pending']
         ),
         query<{ count: string }>(
-          `SELECT COUNT(*) as count FROM public.site_visits WHERE assigned_to = $1 AND DATE(visit_date) = $2 ${visitDemoCond}`,
-          [empId, today]
+          `SELECT COUNT(*) as count FROM public.site_visits WHERE assigned_to = $1 AND (visit_date AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date ${visitDemoCond}`,
+          [empId]
         ),
         query<{ count: string }>(
           `SELECT COUNT(*) as count FROM public.deals WHERE employee_id = $1 AND status = $2 ${dealDemoCond}`,
@@ -89,6 +93,15 @@ export async function GET(request: Request) {
            ORDER BY COUNT(*) DESC`,
           [empId]
         ),
+        query<DashboardActivityItem>(
+          `SELECT lh.id, lh.lead_id, l.full_name as lead_name, lh.action_type, lh.title, lh.description, lh.actor_name, lh.created_at
+           FROM public.lead_history lh
+           JOIN public.leads l ON lh.lead_id = l.id
+           WHERE l.assigned_to = $1 ${historyDemoCond}
+           ORDER BY lh.created_at DESC
+           LIMIT 10`,
+          [empId]
+        ),
       ]);
     } else {
       [
@@ -98,6 +111,7 @@ export async function GET(request: Request) {
         siteVisitsTodayRes,
         closedDealsRes,
         leadsBySourceRows,
+        recentActivityRows,
       ] = await Promise.all([
         query<{ count: string }>(`SELECT COUNT(*) as count FROM public.leads ${leadWhereDemo}`),
         query<{ count: string }>(
@@ -109,8 +123,7 @@ export async function GET(request: Request) {
           ['pending']
         ),
         query<{ count: string }>(
-          `SELECT COUNT(*) as count FROM public.site_visits WHERE DATE(visit_date) = $1 ${visitDemoCond}`,
-          [today]
+          `SELECT COUNT(*) as count FROM public.site_visits WHERE (visit_date AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date ${visitDemoCond}`
         ),
         query<{ count: string }>(
           `SELECT COUNT(*) as count FROM public.deals WHERE status = $1 ${dealDemoCond}`,
@@ -123,6 +136,14 @@ export async function GET(request: Request) {
            GROUP BY LOWER(source)
            ORDER BY COUNT(*) DESC`
         ),
+        query<DashboardActivityItem>(
+          `SELECT lh.id, lh.lead_id, l.full_name as lead_name, lh.action_type, lh.title, lh.description, lh.actor_name, lh.created_at
+           FROM public.lead_history lh
+           LEFT JOIN public.leads l ON lh.lead_id = l.id
+           ${historyWhereDemo}
+           ORDER BY lh.created_at DESC
+           LIMIT 10`
+        ),
       ]);
     }
 
@@ -131,9 +152,14 @@ export async function GET(request: Request) {
       ['available']
     );
 
-    const ownerFinancials: OwnerDashboardFinancials | null = auth.isSuperAdmin
-      ? await computeOwnerDashboardFinancials(includeDemo)
-      : null;
+    let ownerFinancials: OwnerDashboardFinancials | null = null;
+    if (auth.isSuperAdmin) {
+      try {
+        ownerFinancials = await computeOwnerDashboardFinancials(includeDemo);
+      } catch (finErr) {
+        console.error('Owner financial summary error (non-fatal):', finErr);
+      }
+    }
 
     const leadsBySource = leadsBySourceRows.map((r) => ({
       source: r.source,
@@ -152,6 +178,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       stats,
       leadsBySource,
+      recentActivity: recentActivityRows || [],
       ownerFinancials,
       includeDemo,
     });

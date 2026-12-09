@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Lead, LeadType, LeadStatus, LeadSource } from '@/lib/supabase/types';
+import { LEAD_TYPE_OPTIONS } from '@/lib/leads/lead-types';
 import { Users, Phone, Mail, MapPin, IndianRupee, Tag, Building2, FileText, AlertCircle } from 'lucide-react';
 
 interface LeadModalProps {
@@ -15,12 +16,7 @@ interface LeadModalProps {
   isAdmin?: boolean;
 }
 
-const LEAD_TYPES: { id: LeadType; label: string }[] = [
-  { id: 'buy', label: 'Buy' },
-  { id: 'sell', label: 'Sell' },
-  { id: 'rent', label: 'Rent' },
-  { id: 'commercial', label: 'Commercial' },
-];
+const LEAD_TYPES = LEAD_TYPE_OPTIONS;
 
 const LEAD_STATUSES: { id: LeadStatus; label: string }[] = [
   { id: 'new', label: 'New' },
@@ -93,6 +89,7 @@ export function LeadModal({
     phone: string;
     status: string;
     assigned_name?: string | null;
+    assigned_employee_name?: string | null;
     isRestrictedPeerLead?: boolean;
   } | null>(null);
 
@@ -197,8 +194,9 @@ export function LeadModal({
 
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 409 && data.duplicateLead) {
-          setDuplicateWarning(data.duplicateLead);
+        const dupLead = data.duplicate_lead || data.duplicateLead;
+        if (res.status === 409 && dupLead) {
+          setDuplicateWarning(dupLead);
           setErrorMessage(data.error || 'A lead with this mobile already exists.');
           return;
         }
@@ -245,8 +243,8 @@ export function LeadModal({
               <div className="flex-1">
                 <h4 className="font-semibold text-amber-900">Lead with this mobile already exists!</h4>
                 <p className="mt-1 text-xs text-amber-800">
-                  <strong>{duplicateWarning.full_name}</strong> ({duplicateWarning.status.replace('_', ' ')}, assigned to{' '}
-                  {duplicateWarning.assigned_name || 'Unassigned'}).
+                  <strong>{duplicateWarning.full_name}</strong> ({(duplicateWarning.status || 'new').replace('_', ' ')}, assigned to{' '}
+                  {duplicateWarning.assigned_employee_name || duplicateWarning.assigned_name || 'Unassigned'}).
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {!duplicateWarning.isRestrictedPeerLead && (

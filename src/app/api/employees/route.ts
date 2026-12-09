@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import {
   canAccessModule,
+  canUsePrivilege,
   forbiddenResponse,
   getAuthContext,
 } from '@/lib/auth/api-auth';
@@ -27,7 +28,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!auth.isSuperAdmin && !canAccessModule(auth, 'employees', 'view')) {
+    const canReadDirectory =
+      auth.isSuperAdmin ||
+      canAccessModule(auth, 'employees', 'view') ||
+      canUsePrivilege(auth, 'reassign_leads') ||
+      canUsePrivilege(auth, 'view_all_leads') ||
+      canUsePrivilege(auth, 'edit_deals_brokerage');
+
+    if (!canReadDirectory) {
       return forbiddenResponse(
         'Forbidden: Employee directory is restricted by Owner.'
       );

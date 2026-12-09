@@ -28,6 +28,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Lead, LeadStatus, LeadType, LeadSource } from '@/lib/supabase/types';
+import { LEAD_TYPE_OPTIONS, formatLeadTypeLabel } from '@/lib/leads/lead-types';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -164,7 +165,7 @@ export function LeadManagement() {
         if (employeeFilter !== 'all') params.set('assigned_to', employeeFilter);
       }
 
-      const res = await fetch(`/api/leads?${params.toString()}`);
+      const res = await fetch(`/api/leads?${params.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setLeads(data.leads || []);
@@ -177,14 +178,18 @@ export function LeadManagement() {
     }
   };
 
-  const canViewDirectory = isSuperAdmin || canModule('employees', 'view');
+  const canViewDirectory =
+    isSuperAdmin ||
+    canModule('employees', 'view') ||
+    canSpecial('reassign_leads') ||
+    canSpecial('view_all_leads');
 
   useEffect(() => {
     if (authLoading || !canViewDirectory) {
       setEmployees([]);
       return;
     }
-    fetch('/api/employees')
+    fetch('/api/employees', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((empData) => {
         if (empData?.employees) {
@@ -610,11 +615,12 @@ export function LeadManagement() {
             onChange={(e) => setTypeFilter(e.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-amber-500 focus:outline-none"
           >
-            <option value="all">All Types (Buy/Rent)</option>
-            <option value="buy">Buy</option>
-            <option value="sell">Sell</option>
-            <option value="rent">Rent</option>
-            <option value="commercial">Commercial</option>
+            <option value="all">All Types</option>
+            {LEAD_TYPE_OPTIONS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -812,7 +818,7 @@ export function LeadManagement() {
                               {lead.full_name}
                             </h4>
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-700 shrink-0">
-                              {lead.lead_type}
+                              {formatLeadTypeLabel(lead.lead_type)}
                             </span>
                           </div>
 
@@ -917,7 +923,7 @@ export function LeadManagement() {
                     </div>
 
                     <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700 shrink-0">
-                      {lead.lead_type}
+                      {formatLeadTypeLabel(lead.lead_type)}
                     </span>
                   </div>
 
@@ -1103,8 +1109,8 @@ export function LeadManagement() {
                         {lead.phone}
                       </td>
                       <td className="px-3 py-3">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
-                          {lead.lead_type}
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700 whitespace-nowrap">
+                          {formatLeadTypeLabel(lead.lead_type)}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-slate-700">

@@ -250,7 +250,15 @@ export type LeadStatus =
   | 'closed_won'
   | 'closed_lost';
 
-export type LeadType = 'buy' | 'sell' | 'rent' | 'commercial';
+export type LeadType =
+  | 'buy'
+  | 'sell'
+  | 'rent'
+  | 'new_project'
+  | 'commercial'
+  | 'commercial_rent'
+  | 'commercial_sell'
+  | 'commercial_new_project';
 
 export type LeadSource =
   | 'housing'
@@ -696,6 +704,17 @@ export interface DashboardStats {
   siteVisitsToday: number;
   closedDeals: number;
   availableProperties: number;
+}
+
+export interface DashboardActivityItem {
+  id: string;
+  lead_id: string;
+  lead_name: string | null;
+  action_type: string;
+  title: string;
+  description: string | null;
+  actor_name: string | null;
+  created_at: string;
 }
 
 export interface OwnerDashboardFinancials {
