@@ -26,8 +26,7 @@ class ConfigActivity : Activity() {
         txtStatus = findViewById(R.id.txt_test_status)
 
         val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-        val currentUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-            ?: BackgroundLocationService.DEFAULT_CRM_URL
+        val currentUrl = BackgroundLocationService.resolveServerUrl(this)
         editUrl.setText(currentUrl)
 
         findViewById<Button>(R.id.btn_save_connect).setOnClickListener {
@@ -43,7 +42,12 @@ class ConfigActivity : Activity() {
                 enteredUrl
             }
 
-            prefs.edit().putString("server_url", sanitizedUrl).apply()
+            prefs.edit()
+                .putString("server_url", sanitizedUrl.trimEnd('/'))
+                .remove("session_cookie")
+                .apply()
+            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+            android.webkit.CookieManager.getInstance().flush()
             Toast.makeText(this, "Server URL Saved!", Toast.LENGTH_SHORT).show()
 
             val intent = Intent(this, MainActivity::class.java).apply {

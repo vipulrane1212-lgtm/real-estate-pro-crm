@@ -97,8 +97,7 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
     private fun checkFollowUps() {
         try {
             val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-                ?: BackgroundLocationService.DEFAULT_CRM_URL
+            val serverUrl = BackgroundLocationService.resolveServerUrl(this)
             val sessionCookie = prefs.getString("session_cookie", "") ?: ""
 
             val url = URL("$serverUrl/api/follow-ups/reminders")
@@ -172,8 +171,7 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
     private fun checkAssignedNotifications() {
         try {
             val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-                ?: BackgroundLocationService.DEFAULT_CRM_URL
+            val serverUrl = BackgroundLocationService.resolveServerUrl(this)
             val sessionCookie = prefs.getString("session_cookie", "") ?: ""
 
             val url = URL("$serverUrl/api/notifications")
@@ -227,8 +225,7 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
     private fun checkAgreementExpiries() {
         try {
             val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-                ?: BackgroundLocationService.DEFAULT_CRM_URL
+            val serverUrl = BackgroundLocationService.resolveServerUrl(this)
             val sessionCookie = prefs.getString("session_cookie", "") ?: ""
 
             val url = URL("$serverUrl/api/alerts/expiries")

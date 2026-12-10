@@ -163,7 +163,7 @@ class BackgroundLocationService : Service(), LocationListener {
                 ?: return
 
             val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-            val serverUrl = prefs.getString("server_url", DEFAULT_CRM_URL) ?: DEFAULT_CRM_URL
+            val serverUrl = resolveServerUrl(this)
             val sessionCookie = prefs.getString("session_cookie", "") ?: ""
             if (sessionCookie.isEmpty()) return
 
@@ -232,6 +232,23 @@ class BackgroundLocationService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val DEFAULT_CRM_URL = "https://real-estate-pro-crm.vercel.app"
+        const val DEFAULT_CRM_URL = "https://dikshacrm.duckdns.org"
+
+        /**
+         * Resolves the active CRM server URL and automatically migrates legacy Vercel test URLs
+         * (including any Android backup-restored preferences) to the live VPS production domain.
+         */
+        fun resolveServerUrl(context: Context): String {
+            val prefs = context.getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
+            val saved = prefs.getString("server_url", null)?.trim()
+            if (saved.isNullOrEmpty() || saved.contains("real-estate-pro-crm.vercel.app", ignoreCase = true)) {
+                prefs.edit()
+                    .putString("server_url", DEFAULT_CRM_URL)
+                    .remove("session_cookie")
+                    .apply()
+                return DEFAULT_CRM_URL
+            }
+            return saved.trimEnd('/')
+        }
     }
 }

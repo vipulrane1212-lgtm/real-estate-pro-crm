@@ -52,7 +52,7 @@ export function ProjectsManagement() {
     const origin =
       typeof window !== 'undefined'
         ? window.location.origin
-        : 'https://real-estate-pro-crm.vercel.app';
+        : 'https://dikshacrm.duckdns.org';
     const publicUrl = `${origin}/submit-project`;
     try {
       await navigator.clipboard.writeText(publicUrl);
@@ -67,7 +67,7 @@ export function ProjectsManagement() {
     const origin =
       typeof window !== 'undefined'
         ? window.location.origin
-        : 'https://real-estate-pro-crm.vercel.app';
+        : 'https://dikshacrm.duckdns.org';
     const publicUrl = `${origin}/submit-project`;
     const text = `Namaste! Please submit your project details, pricing, and brochure directly on our Diksha Real Estate developer portal here: ${publicUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');

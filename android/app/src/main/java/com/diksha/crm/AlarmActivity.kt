@@ -47,9 +47,7 @@ class AlarmActivity : Activity() {
 
         setContentView(R.layout.activity_alarm)
 
-        val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-        serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-            ?: BackgroundLocationService.DEFAULT_CRM_URL
+        serverUrl = BackgroundLocationService.resolveServerUrl(this)
 
         val jsonString = intent.getStringExtra("EXTRA_FOLLOW_UP_JSON")
         parseFollowUpData(jsonString)

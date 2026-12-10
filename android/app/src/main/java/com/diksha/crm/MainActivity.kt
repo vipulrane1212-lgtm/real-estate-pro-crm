@@ -53,8 +53,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
-        serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
-            ?: BackgroundLocationService.DEFAULT_CRM_URL
+        val rawBeforeMigration = prefs.getString("server_url", null)
+        serverUrl = BackgroundLocationService.resolveServerUrl(this)
+        val needsWebViewReset = !prefs.getBoolean("webview_cleared_v2", false) ||
+            (rawBeforeMigration?.contains("real-estate-pro-crm.vercel.app", ignoreCase = true) == true)
+
+        if (needsWebViewReset) {
+            webView.clearCache(true)
+            webView.clearHistory()
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+            prefs.edit().putBoolean("webview_cleared_v2", true).apply()
+        }
 
         findViewById<Button>(R.id.btn_server_settings).setOnClickListener {
             startActivity(Intent(this, ConfigActivity::class.java))
