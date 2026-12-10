@@ -213,7 +213,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 callback?.invoke(origin, true, false)
             }
 
-            // ANTI-SPOOFING ENFORCEMENT: Restricts file chooser to Live Camera only (Gallery blocked)
+            // Allow Gallery / Document / CSV file picker for CRM uploads (Logo, Documents, Receipts, Properties)
+            // Attendance Live Selfie uses WebRTC getUserMedia (not file inputs), so anti-spoofing remains enforced.
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -221,29 +222,74 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
+                cameraImageUri = null
 
-                // Camera-only Intent — gallery picker is intentionally blocked to prevent attendance spoofing
-                val takePictureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                if (takePictureIntent.resolveActivity(packageManager) != null) {
-                    var photoFile: File? = null
-                    try {
-                        photoFile = createImageFile()
-                    } catch (ex: IOException) {
-                        ex.printStackTrace()
-                    }
-
-                    if (photoFile != null) {
-                        cameraImageUri = FileProvider.getUriForFile(
-                            this@MainActivity,
-                            "${applicationContext.packageName}.fileprovider",
-                            photoFile
-                        )
-                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri)
-                        startActivityForResult(takePictureIntent, FILE_CHOOSER_REQUEST_CODE)
-                        return true
+                // Only launch camera directly if explicitly requested with capture attribute
+                if (fileChooserParams?.isCaptureEnabled == true) {
+                    val takePictureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    if (takePictureIntent.resolveActivity(packageManager) != null) {
+                        var photoFile: File? = null
+                        try {
+                            photoFile = createImageFile()
+                        } catch (ex: IOException) {
+                            ex.printStackTrace()
+                        }
+                        if (photoFile != null) {
+                            cameraImageUri = FileProvider.getUriForFile(
+                                this@MainActivity,
+                                "${applicationContext.packageName}.fileprovider",
+                                photoFile
+                            )
+                            takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri)
+                            startActivityForResult(takePictureIntent, FILE_CHOOSER_REQUEST_CODE)
+                            return true
+                        }
                     }
                 }
-                return false
+
+                val acceptTypes = fileChooserParams?.acceptTypes
+                    ?.filter { !it.isNullOrBlank() }
+                    ?.map { it.trim().lowercase(Locale.ROOT) }
+                    ?: emptyList()
+
+                val mimeTypes = linkedSetOf<String>()
+                for (t in acceptTypes) {
+                    when {
+                        t.contains("/") -> mimeTypes.add(t)
+                        t == ".png" || t == ".jpg" || t == ".jpeg" || t == ".webp" || t == ".svg" -> mimeTypes.add("image/*")
+                        t == ".pdf" -> mimeTypes.add("application/pdf")
+                        t == ".csv" -> {
+                            mimeTypes.add("text/csv")
+                            mimeTypes.add("text/comma-separated-values")
+                            mimeTypes.add("application/csv")
+                        }
+                    }
+                }
+
+                val contentIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    if (mimeTypes.size == 1) {
+                        type = mimeTypes.first()
+                    } else if (mimeTypes.size > 1) {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
+                    } else {
+                        type = "*/*"
+                    }
+                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                }
+
+                val chooserIntent = Intent.createChooser(contentIntent, "Select File or Photo")
+                return try {
+                    startActivityForResult(chooserIntent, FILE_CHOOSER_REQUEST_CODE)
+                    true
+                } catch (e: Exception) {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = null
+                    false
+                }
             }
         }
     }
@@ -257,12 +303,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
-            if (resultCode == RESULT_OK && cameraImageUri != null) {
-                filePathCallback?.onReceiveValue(arrayOf(cameraImageUri!!))
-            } else {
-                filePathCallback?.onReceiveValue(null)
-            }
+            val callback = filePathCallback
             filePathCallback = null
+            if (callback == null) return
+
+            if (resultCode != RESULT_OK) {
+                callback.onReceiveValue(null)
+                return
+            }
+
+            val uris = mutableListOf<Uri>()
+            val clipData = data?.clipData
+            if (clipData != null && clipData.itemCount > 0) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i)?.uri?.let { uris.add(it) }
+                }
+            } else if (data?.data != null) {
+                uris.add(data.data!!)
+            } else if (cameraImageUri != null) {
+                uris.add(cameraImageUri!!)
+            }
+
+            if (uris.isNotEmpty()) {
+                callback.onReceiveValue(uris.toTypedArray())
+            } else {
+                callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            }
+            cameraImageUri = null
         } else {
             super.onActivityResult(requestCode, resultCode, data)
         }

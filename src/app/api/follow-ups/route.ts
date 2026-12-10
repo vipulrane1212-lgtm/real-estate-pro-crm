@@ -7,6 +7,7 @@ import {
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,19 +62,12 @@ export async function GET(request: Request) {
       conditions.push(`f.follow_up_type = $${params.length}`);
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).toISOString();
-
     if (filter === 'today') {
-      params.push(todayStart, todayEnd);
-      conditions.push(`f.scheduled_at >= $${params.length - 1} AND f.scheduled_at <= $${params.length}`);
+      conditions.push(`(f.scheduled_at AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`);
     } else if (filter === 'overdue') {
-      params.push(now.toISOString());
-      conditions.push(`f.scheduled_at < $${params.length} AND f.status = 'pending'`);
+      conditions.push(`f.scheduled_at < now() AND f.status = 'pending'`);
     } else if (filter === 'upcoming') {
-      params.push(now.toISOString());
-      conditions.push(`f.scheduled_at >= $${params.length} AND f.status = 'pending'`);
+      conditions.push(`f.scheduled_at >= now() AND f.status = 'pending'`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -210,6 +204,25 @@ export async function POST(request: Request) {
     ]);
 
     const newFollowUp = res[0];
+
+    if (targetEmployeeId) {
+      const istTimeLabel = new Date(scheduledAt).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      await createEmployeeNotification({
+        employeeId: targetEmployeeId,
+        actorUserId: auth.userId,
+        type: 'follow_up_assigned',
+        title: `New Follow-up Assigned: ${lead.full_name}`,
+        message: `${followUpType.toUpperCase()} scheduled for ${istTimeLabel} by ${auth.employeeName}.${remarks ? ` Note: ${remarks}` : ''}`,
+        linkUrl: '/follow-ups',
+        entityId: newFollowUp.id,
+      });
+    }
 
     // Log to lead_history
     try {

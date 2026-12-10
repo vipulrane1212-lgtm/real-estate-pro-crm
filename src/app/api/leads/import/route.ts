@@ -7,7 +7,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { findDuplicateLead } from '@/lib/leads/duplicate-check';
-import { normalizeLeadType } from '@/lib/leads/lead-types';
+import { normalizeLeadTypes } from '@/lib/leads/lead-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -215,7 +215,8 @@ export async function POST(request: Request) {
       let sanitizedSource = row.source?.replace(/\s+/g, '_') || 'csv';
       if (!validSources.includes(sanitizedSource)) sanitizedSource = 'csv';
 
-      const sanitizedType = normalizeLeadType(row.leadType);
+      const sanitizedTypes = normalizeLeadTypes(row.leadType);
+      const sanitizedType = sanitizedTypes[0] || 'buy';
 
       const assignedEmployeeId = canReassign ? null : auth.employeeId;
 
@@ -226,6 +227,7 @@ export async function POST(request: Request) {
             phone,
             email,
             lead_type,
+            lead_types,
             status,
             source,
             budget_min,
@@ -236,13 +238,14 @@ export async function POST(request: Request) {
             remarks,
             assigned_to,
             created_by
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
           RETURNING id`,
           [
             row.fullName,
             cleanPhone,
             row.email || null,
             sanitizedType,
+            sanitizedTypes,
             sanitizedStatus,
             sanitizedSource,
             row.budgetMin || null,

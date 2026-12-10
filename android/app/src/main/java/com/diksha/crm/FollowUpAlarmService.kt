@@ -28,6 +28,8 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
     private var scheduler: ScheduledExecutorService? = null
     private var tts: TextToSpeech? = null
     private val spokenExpiries = mutableSetOf<String>()
+    private val spokenNotifications = mutableSetOf<String>()
+    private val lastSpokenOverdueAt = mutableMapOf<String, Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -88,6 +90,7 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
         scheduler?.scheduleWithFixedDelay({
             checkFollowUps()
             checkAgreementExpiries()
+            checkAssignedNotifications()
         }, 5, 20, TimeUnit.SECONDS)
     }
 
@@ -148,6 +151,77 @@ class FollowUpAlarmService : Service(), TextToSpeech.OnInitListener {
 
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(2002, notification)
+
+        try {
+            val json = JSONObject(reminderJson)
+            val id = json.optString("id", "overdue")
+            val overdueMinutes = json.optInt("overdue_minutes", 0)
+            val leadName = json.optJSONObject("lead")?.optString("full_name", "Client") ?: "Client"
+            val nowMs = System.currentTimeMillis()
+            val prevMs = lastSpokenOverdueAt[id] ?: 0L
+            if (nowMs - prevMs >= 60_000L) {
+                lastSpokenOverdueAt[id] = nowMs
+                val spoken = "Attention! Overdue follow-up for $leadName, overdue by $overdueMinutes minutes. Please call immediately."
+                tts?.speak(spoken, TextToSpeech.QUEUE_ADD, null, "OVERDUE_$id")
+            }
+        } catch (e: Exception) {
+            // Ignore TTS parsing issues
+        }
+    }
+
+    private fun checkAssignedNotifications() {
+        try {
+            val prefs = getSharedPreferences("diksha_crm_prefs", Context.MODE_PRIVATE)
+            val serverUrl = prefs.getString("server_url", BackgroundLocationService.DEFAULT_CRM_URL)
+                ?: BackgroundLocationService.DEFAULT_CRM_URL
+            val sessionCookie = prefs.getString("session_cookie", "") ?: ""
+
+            val url = URL("$serverUrl/api/notifications")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            if (sessionCookie.isNotEmpty()) {
+                conn.setRequestProperty("Cookie", sessionCookie)
+            }
+
+            if (conn.responseCode == 200) {
+                val response = conn.inputStream.bufferedReader().use(BufferedReader::readText)
+                val json = JSONObject(response)
+                val list = json.optJSONArray("notifications")
+                if (list != null) {
+                    val manager = getSystemService(NotificationManager::class.java)
+                    val launchIntent = Intent(this, MainActivity::class.java)
+                    val pendingIntent = PendingIntent.getActivity(
+                        this, 3003, launchIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    for (i in 0 until list.length()) {
+                        val item = list.getJSONObject(i)
+                        if (item.optBoolean("is_read", true)) continue
+                        val nid = item.optString("id", "")
+                        if (nid.isEmpty() || spokenNotifications.contains(nid)) continue
+                        spokenNotifications.add(nid)
+
+                        val title = item.optString("title", "New CRM Assignment")
+                        val message = item.optString("message", "You have a new assigned task")
+                        val notif = NotificationCompat.Builder(this, CHANNEL_ALARM_ID)
+                            .setContentTitle(title)
+                            .setContentText(message)
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                            .setContentIntent(pendingIntent)
+                            .setAutoCancel(true)
+                            .build()
+                        manager.notify(nid.hashCode(), notif)
+                        tts?.speak("$title. $message", TextToSpeech.QUEUE_ADD, null, "NOTIF_$nid")
+                    }
+                }
+            }
+            conn.disconnect()
+        } catch (e: Exception) {
+            // Ignore transient network errors
+        }
     }
 
     private fun checkAgreementExpiries() {

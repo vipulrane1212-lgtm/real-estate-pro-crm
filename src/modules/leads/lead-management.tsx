@@ -28,7 +28,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Lead, LeadStatus, LeadType, LeadSource } from '@/lib/supabase/types';
-import { LEAD_TYPE_OPTIONS, formatLeadTypeLabel } from '@/lib/leads/lead-types';
+import { LEAD_TYPE_OPTIONS, formatLeadTypeLabel, getLeadTypesList } from '@/lib/leads/lead-types';
 import { useDemoData } from '@/modules/demo/demo-data-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -817,9 +817,16 @@ export function LeadManagement() {
                             <h4 className="font-bold text-slate-900 group-hover:text-amber-700 transition leading-snug">
                               {lead.full_name}
                             </h4>
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-700 shrink-0">
-                              {formatLeadTypeLabel(lead.lead_type)}
-                            </span>
+                            <div className="flex flex-wrap justify-end gap-1 shrink-0 max-w-[55%]">
+                              {getLeadTypesList(lead).map((lt) => (
+                                <span
+                                  key={lt}
+                                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+                                >
+                                  {formatLeadTypeLabel(lt)}
+                                </span>
+                              ))}
+                            </div>
                           </div>
 
                           {/* Requirement & Location */}
@@ -922,9 +929,16 @@ export function LeadManagement() {
                       </span>
                     </div>
 
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700 shrink-0">
-                      {formatLeadTypeLabel(lead.lead_type)}
-                    </span>
+                    <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                      {getLeadTypesList(lead).map((lt) => (
+                        <span
+                          key={lt}
+                          className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700"
+                        >
+                          {formatLeadTypeLabel(lt)}
+                        </span>
+                      ))}
+                    </div>
                   </div>
 
                   {/* Client Info & Quick Call */}
@@ -1109,9 +1123,16 @@ export function LeadManagement() {
                         {lead.phone}
                       </td>
                       <td className="px-3 py-3">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700 whitespace-nowrap">
-                          {formatLeadTypeLabel(lead.lead_type)}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {getLeadTypesList(lead).map((lt) => (
+                            <span
+                              key={lt}
+                              className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700 whitespace-nowrap"
+                            >
+                              {formatLeadTypeLabel(lt)}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-slate-700">
                         {lead.requirement || '—'}

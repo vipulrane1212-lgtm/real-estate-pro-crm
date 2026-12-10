@@ -44,7 +44,8 @@ export async function GET() {
     ] = await Promise.all([
       query<Record<string, unknown>>(
         `SELECT l.lead_number AS "Lead #", l.full_name AS "Client Name", l.phone AS "Phone",
-                COALESCE(l.email, '') AS "Email", UPPER(l.lead_type::text) AS "Type",
+                COALESCE(l.email, '') AS "Email",
+                UPPER(ARRAY_TO_STRING(COALESCE(l.lead_types, ARRAY[COALESCE(NULLIF(l.lead_type, ''), 'buy')]::text[]), ', ')) AS "Type",
                 UPPER(l.status::text) AS "Status", COALESCE(l.source, '') AS "Source",
                 COALESCE(l.location, l.preferred_location, '') AS "Location",
                 l.budget_min AS "Budget Min", l.budget_max AS "Budget Max",

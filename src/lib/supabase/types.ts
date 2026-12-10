@@ -252,7 +252,7 @@ export type LeadStatus =
 
 export type LeadType =
   | 'buy'
-  | 'sell'
+  | 'resale_residential'
   | 'rent'
   | 'new_project'
   | 'commercial'
@@ -286,6 +286,7 @@ export interface Lead {
   source_detail?: string | null;
   is_demo: boolean;
   lead_type: LeadType;
+  lead_types?: LeadType[];
   budget_min: number | null;
   budget_max: number | null;
   property_type: string | null;

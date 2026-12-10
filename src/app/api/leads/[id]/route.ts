@@ -7,7 +7,8 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
-import { normalizeLeadType } from '@/lib/leads/lead-types';
+import { normalizeLeadTypes } from '@/lib/leads/lead-types';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,7 @@ export async function GET(
         l.status,
         l.source,
         l.lead_type,
+        COALESCE(l.lead_types, ARRAY[COALESCE(NULLIF(l.lead_type, ''), 'buy')]::text[]) as lead_types,
         l.budget_min,
         l.budget_max,
         l.property_type,
@@ -118,6 +120,7 @@ export async function PUT(
       email = existing.email,
       alternate_phone = existing.alternate_phone,
       lead_type = existing.lead_type || 'buy',
+      lead_types = existing.lead_types,
       status = existing.status,
       source = existing.source,
       budget_min = existing.budget_min,
@@ -141,7 +144,8 @@ export async function PUT(
     if (!canReassign && targetAssignedTo !== existing.assigned_to) {
       targetAssignedTo = existing.assigned_to;
     }
-    const normalizedLeadType = normalizeLeadType(lead_type);
+    const normalizedLeadTypes = normalizeLeadTypes(lead_types, lead_type);
+    const normalizedLeadType = normalizedLeadTypes[0] || 'buy';
 
     const updateSql = `
       UPDATE public.leads
@@ -151,18 +155,19 @@ export async function PUT(
         email = $3,
         alternate_phone = $4,
         lead_type = $5,
-        status = $6,
-        source = $7,
-        budget_min = $8,
-        budget_max = $9,
-        property_type = $10,
-        location = $11,
-        preferred_location = $11,
-        requirement = $12,
-        remarks = $13,
-        assigned_to = $14,
+        lead_types = $6,
+        status = $7,
+        source = $8,
+        budget_min = $9,
+        budget_max = $10,
+        property_type = $11,
+        location = $12,
+        preferred_location = $12,
+        requirement = $13,
+        remarks = $14,
+        assigned_to = $15,
         updated_at = now()
-      WHERE id = $15
+      WHERE id = $16
       RETURNING *
     `;
 
@@ -172,6 +177,7 @@ export async function PUT(
       email ? email.trim() : null,
       alternate_phone ? alternate_phone.trim() : null,
       normalizedLeadType,
+      normalizedLeadTypes,
       status,
       source,
       budget_min !== null && budget_min !== undefined ? Number(budget_min) : null,
@@ -227,6 +233,18 @@ export async function PUT(
           JSON.stringify({ previous_assigned_to: existing.assigned_to, new_assigned_to: targetAssignedTo }),
         ]
       );
+
+      if (targetAssignedTo) {
+        await createEmployeeNotification({
+          employeeId: targetAssignedTo,
+          actorUserId: auth.userId,
+          type: 'lead_assigned',
+          title: `Lead Assigned: ${updated.full_name}`,
+          message: `${updated.phone}${updated.location ? ` • ${updated.location}` : ''} assigned to you by ${auth.employeeName}.`,
+          linkUrl: '/leads',
+          entityId: id,
+        });
+      }
     }
 
     return NextResponse.json({ lead: updated });

@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { SiteVisit } from '@/lib/supabase/types';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,6 +115,20 @@ export async function PATCH(
 
     const updatedRows = await query<SiteVisit>(sql, values);
     const updatedVisit = updatedRows[0];
+
+    if (updatedVisit?.assigned_to && updatedVisit.assigned_to !== visit.assigned_to) {
+      const leadInfo = await query<{ full_name: string }>('SELECT full_name FROM public.leads WHERE id = $1 LIMIT 1', [updatedVisit.lead_id]);
+      const leadName = leadInfo[0]?.full_name || 'Client';
+      await createEmployeeNotification({
+        employeeId: updatedVisit.assigned_to,
+        actorUserId: auth.userId,
+        type: 'site_visit_assigned',
+        title: `Site Visit Assigned: ${leadName}`,
+        message: `Site visit updated and assigned to you by ${auth.employeeName}.`,
+        linkUrl: '/site-visits',
+        entityId: updatedVisit.id,
+      });
+    }
 
     // Log to Lead History
     if (status && status !== visit.status) {

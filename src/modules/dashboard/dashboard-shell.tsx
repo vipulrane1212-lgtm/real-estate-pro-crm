@@ -36,6 +36,29 @@ export function DashboardShell({ userName }: DashboardShellProps) {
   const { showDemoData } = useDemoData();
   const [leadsBySource, setLeadsBySource] = useState<Array<{ source: string; count: number }>>([]);
   const [recentActivity, setRecentActivity] = useState<DashboardActivityItem[]>([]);
+  const [assignedFollowUps, setAssignedFollowUps] = useState<
+    Array<{
+      id: string;
+      lead_id: string;
+      lead_name: string | null;
+      lead_phone: string | null;
+      follow_up_type: string;
+      scheduled_at: string;
+      remarks: string | null;
+      assigned_name: string | null;
+      is_overdue: boolean;
+    }>
+  >([]);
+  const [assignedSiteVisits, setAssignedSiteVisits] = useState<
+    Array<{
+      id: string;
+      lead_id: string;
+      lead_name: string | null;
+      property_title: string | null;
+      visit_date: string;
+      assigned_name: string | null;
+    }>
+  >([]);
   const [stats, setStats] = useState<DashboardStats>({
     totalLeads: 0,
     newLeads: 0,
@@ -79,6 +102,12 @@ export function DashboardShell({ userName }: DashboardShellProps) {
         }
         if (Array.isArray(data.recentActivity)) {
           setRecentActivity(data.recentActivity);
+        }
+        if (Array.isArray(data.assignedFollowUps)) {
+          setAssignedFollowUps(data.assignedFollowUps);
+        }
+        if (Array.isArray(data.assignedSiteVisits)) {
+          setAssignedSiteVisits(data.assignedSiteVisits);
         }
         setOwnerFinancials(data.ownerFinancials || null);
       }
@@ -281,6 +310,123 @@ export function DashboardShell({ userName }: DashboardShellProps) {
       {/* Leads by Inflow Source Widget */}
       <div>
         <LeadsBySourceWidget sources={leadsBySource} includeDemo={showDemoData} />
+      </div>
+
+      {/* Assigned Follow-ups & Site Visits (Immediate visibility for Employees & Owner) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>Pending Follow-ups</CardTitle>
+              <CardDescription>
+                {isSuperAdmin ? 'Active & overdue follow-ups across team' : 'Follow-ups assigned to you'}
+              </CardDescription>
+            </div>
+            <Link
+              href="/follow-ups"
+              className="text-xs font-semibold text-amber-700 hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              Open <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          {assignedFollowUps.length === 0 ? (
+            <p className="py-4 text-xs text-slate-500">No pending follow-ups right now.</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {assignedFollowUps.map((fu) => (
+                <div key={fu.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 truncate">
+                        {fu.lead_name || 'Client'}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
+                        {fu.follow_up_type}
+                      </span>
+                      {fu.is_overdue && (
+                        <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                          OVERDUE
+                        </span>
+                      )}
+                    </div>
+                    {fu.remarks && (
+                      <p className="mt-0.5 text-[11px] text-slate-600 truncate">{fu.remarks}</p>
+                    )}
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {fu.assigned_name} •{' '}
+                      {new Date(fu.scheduled_at).toLocaleString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                  {fu.lead_phone && (
+                    <a
+                      href={`tel:${fu.lead_phone}`}
+                      className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Call
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>Scheduled Site Visits</CardTitle>
+              <CardDescription>
+                {isSuperAdmin ? 'Upcoming client inspections across team' : 'Site visits assigned to you'}
+              </CardDescription>
+            </div>
+            <Link
+              href="/site-visits"
+              className="text-xs font-semibold text-amber-700 hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              Open <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          {assignedSiteVisits.length === 0 ? (
+            <p className="py-4 text-xs text-slate-500">No upcoming site visits scheduled.</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {assignedSiteVisits.map((sv) => (
+                <div key={sv.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">
+                      {sv.lead_name || 'Client'}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-600 truncate">
+                      {sv.property_title || 'Property'}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {sv.assigned_name} •{' '}
+                      {new Date(sv.visit_date).toLocaleString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                  <Link
+                    href="/site-visits"
+                    className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    View
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
 
       {/* Real Estate Activity & Roster Grid */}

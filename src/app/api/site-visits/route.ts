@@ -7,6 +7,7 @@ import {
 import { query } from '@/lib/db';
 import { SiteVisit } from '@/lib/supabase/types';
 import { shouldIncludeDemo, getDemoCondition } from '@/lib/db/demo-filter';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,17 +62,13 @@ export async function GET(request: Request) {
       conditions.push(`v.status = $${params.length}`);
     }
 
-    // Date filters
-    const today = new Date().toISOString().split('T')[0];
+    // Date filters (IST)
     if (filter === 'today') {
-      params.push(today);
-      conditions.push(`DATE(v.visit_date) = $${params.length}`);
+      conditions.push(`(v.visit_date AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`);
     } else if (filter === 'upcoming') {
-      params.push(today);
-      conditions.push(`DATE(v.visit_date) > $${params.length}`);
+      conditions.push(`(v.visit_date AT TIME ZONE 'Asia/Kolkata')::date > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`);
     } else if (filter === 'past') {
-      params.push(today);
-      conditions.push(`DATE(v.visit_date) < $${params.length}`);
+      conditions.push(`(v.visit_date AT TIME ZONE 'Asia/Kolkata')::date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -228,11 +225,32 @@ export async function POST(request: Request) {
     const visit = insertedRows[0];
 
     // Log to Lead History
-    const propDetails = await query<{ title: string; location: string }>(
-      'SELECT title, COALESCE(location, city) as location FROM public.properties WHERE id = $1',
-      [targetPropertyId]
-    );
+    const [propDetails, leadDetails] = await Promise.all([
+      query<{ title: string; location: string }>(
+        'SELECT title, COALESCE(location, city) as location FROM public.properties WHERE id = $1',
+        [targetPropertyId]
+      ),
+      query<{ full_name: string }>('SELECT full_name FROM public.leads WHERE id = $1', [targetLeadId]),
+    ]);
     const propName = propDetails[0]?.title || 'Property';
+    const leadName = leadDetails[0]?.full_name || 'Client';
+
+    if (targetEmployeeId) {
+      const visitTimeLabel = new Date(finalDateTime).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      await createEmployeeNotification({
+        employeeId: targetEmployeeId,
+        actorUserId: auth.userId,
+        type: 'site_visit_assigned',
+        title: `New Site Visit Assigned: ${leadName}`,
+        message: `${propName} on ${visitTimeLabel} assigned by ${auth.employeeName}.`,
+        linkUrl: '/site-visits',
+        entityId: visit.id,
+      });
+    }
 
     await query(
       `INSERT INTO public.lead_history (

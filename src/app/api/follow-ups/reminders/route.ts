@@ -71,18 +71,43 @@ export async function GET(request: Request) {
           )
         ) as employee
       FROM public.follow_ups f
-      JOIN public.leads l ON f.lead_id = l.id
-      JOIN public.employees e ON f.assigned_to = e.id
-      JOIN public.profiles p ON e.user_id = p.id
+      LEFT JOIN public.leads l ON f.lead_id = l.id
+      LEFT JOIN public.employees e ON f.assigned_to = e.id
+      LEFT JOIN public.profiles p ON e.user_id = p.id
       ${whereClause}
       ORDER BY f.scheduled_at ASC
       LIMIT $${limitIdx}
     `;
 
-    const rows = await query<FollowUp & { overdue_minutes: number }>(sql, params);
+    const upcomingConds: string[] = [
+      "f.status = 'pending'",
+      "f.scheduled_at > now()",
+      "f.scheduled_at <= (now() + INTERVAL '15 minutes')",
+      'f.acknowledged_at IS NULL',
+    ];
+    const upcomingParams: unknown[] = [];
+    if (!canSeeAll && auth.employeeId) {
+      upcomingParams.push(auth.employeeId);
+      upcomingConds.push(`f.assigned_to = $${upcomingParams.length}`);
+    }
+
+    const [rows, upcomingRows] = await Promise.all([
+      query<FollowUp & { overdue_minutes: number }>(sql, params),
+      query<FollowUp>(
+        `SELECT f.id, f.lead_id, f.assigned_to, f.scheduled_at, f.follow_up_type, f.remarks,
+                json_build_object('id', l.id, 'full_name', l.full_name, 'phone', l.phone) AS lead
+         FROM public.follow_ups f
+         LEFT JOIN public.leads l ON f.lead_id = l.id
+         WHERE ${upcomingConds.join(' AND ')}
+         ORDER BY f.scheduled_at ASC
+         LIMIT 10`,
+        upcomingParams
+      ),
+    ]);
 
     return NextResponse.json({
       reminders: rows,
+      upcomingReminders: upcomingRows,
       count: rows.length,
       serverTime: new Date().toISOString(),
     });

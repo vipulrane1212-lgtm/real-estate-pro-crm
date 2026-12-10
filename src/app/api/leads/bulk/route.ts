@@ -5,6 +5,7 @@ import {
   getAuthContext,
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +98,18 @@ export async function POST(request: Request) {
         );
       } catch (auditErr) {
         console.warn('Audit log error on bulk assign:', auditErr);
+      }
+
+      if (assigned_to) {
+        await createEmployeeNotification({
+          employeeId: assigned_to,
+          actorUserId: auth.userId,
+          type: 'lead_assigned',
+          title: `${eligibleLeadIds.length} Lead${eligibleLeadIds.length > 1 ? 's' : ''} Assigned`,
+          message: `${eligibleLeadIds.length} client lead${eligibleLeadIds.length > 1 ? 's were' : ' was'} assigned to you by ${auth.employeeName}.`,
+          linkUrl: '/leads',
+          entityId: eligibleLeadIds[0] || null,
+        });
       }
 
       return NextResponse.json({

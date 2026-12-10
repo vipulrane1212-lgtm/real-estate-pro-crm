@@ -42,8 +42,12 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function FollowUpManagement() {
-  const { isSuperAdmin, canModule } = useAuth();
-  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+  const { isSuperAdmin, canModule, canSpecial, isLoading: authLoading } = useAuth();
+  const canViewEmployees =
+    isSuperAdmin ||
+    canModule('employees', 'view') ||
+    canSpecial('reassign_leads') ||
+    canSpecial('view_all_leads');
 
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [leads, setLeads] = useState<Array<{ id: string; full_name: string; phone: string }>>([]);
@@ -70,7 +74,7 @@ export function FollowUpManagement() {
       else if (activeTab === 'upcoming') params.set('filter', 'upcoming');
       else if (activeTab === 'completed') params.set('status', 'completed');
 
-      const res = await fetch(`/api/follow-ups?${params.toString()}`);
+      const res = await fetch(`/api/follow-ups?${params.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setFollowUps(data.followUps || []);
@@ -86,8 +90,8 @@ export function FollowUpManagement() {
   const fetchLeadsAndEmployees = async () => {
     try {
       const [leadsRes, empRes] = await Promise.all([
-        fetch('/api/leads'),
-        canViewEmployees ? fetch('/api/employees') : Promise.resolve(null),
+        fetch('/api/leads', { cache: 'no-store' }),
+        canViewEmployees ? fetch('/api/employees', { cache: 'no-store' }) : Promise.resolve(null),
       ]);
       if (leadsRes.ok) {
         const data = await leadsRes.json();
@@ -103,6 +107,7 @@ export function FollowUpManagement() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     fetchFollowUps();
     const handleToggle = () => {
       fetchFollowUps();
@@ -110,11 +115,13 @@ export function FollowUpManagement() {
     };
     window.addEventListener('diksha_demo_toggle', handleToggle);
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [activeTab]);
+  }, [activeTab, authLoading]);
 
   useEffect(() => {
-    fetchLeadsAndEmployees();
-  }, []);
+    if (!authLoading) {
+      fetchLeadsAndEmployees();
+    }
+  }, [authLoading, canViewEmployees]);
 
   const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

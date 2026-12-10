@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead, Property } from '@/lib/supabase/types';
+import { getLeadTypesList } from '@/lib/leads/lead-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
       return forbiddenResponse('Forbidden: Cannot view matched properties for another employee lead.');
     }
     const leadLocation = (lead.location || lead.preferred_location || '').toLowerCase().trim();
-    const leadType = (lead.lead_type || 'buy').toLowerCase();
+    const leadTypesList = getLeadTypesList(lead);
     const leadReq = (lead.requirement || '').toLowerCase();
     const budgetMin = lead.budget_min ? Number(lead.budget_min) : null;
     const budgetMax = lead.budget_max ? Number(lead.budget_max) : null;
@@ -101,37 +102,56 @@ export async function GET(request: Request) {
         reasons.push(`Address vicinity matched: ${leadLocation}`);
       }
 
-      // Criteria 2: Type Matching (25 points)
-      if (leadType === 'buy' && (propType === 'new_project' || propType === 'resale')) {
-        score += 25;
-        reasons.push(`Listing category matched: ${propType === 'new_project' ? 'New Project' : 'Resale'}`);
-      } else if (leadType === 'new_project' && propType === 'new_project') {
-        score += 25;
-        reasons.push('New Project launch inventory match');
-      } else if (leadType === 'new_project' && propType === 'resale') {
-        score += 15;
-        reasons.push('Residential purchase inventory match');
-      } else if (leadType === 'rent' && propType === 'rental') {
-        score += 25;
-        reasons.push(`Rental property match`);
-      } else if (
-        (leadType === 'commercial' ||
-          leadType === 'commercial_rent' ||
-          leadType === 'commercial_sell' ||
-          leadType === 'commercial_new_project') &&
-        propType === 'commercial'
-      ) {
-        score += 25;
-        reasons.push(`Commercial asset match`);
-      } else if (leadType === 'commercial_rent' && propType === 'rental') {
-        score += 18;
-        reasons.push('Commercial / rental inventory match');
-      } else if (leadType === 'commercial_new_project' && propType === 'new_project') {
-        score += 18;
-        reasons.push('New project inventory match');
-      } else if (leadType === 'sell' && (propType === 'resale' || propType === 'new_project')) {
-        score += 20;
-        reasons.push(`Sell lead inventory match`);
+      // Criteria 2: Type Matching (25 points) across ALL selected lead types
+      let bestTypeScore = 0;
+      let bestTypeReason = '';
+      for (const lt of leadTypesList) {
+        if (lt === 'buy' && (propType === 'new_project' || propType === 'resale')) {
+          bestTypeScore = Math.max(bestTypeScore, 25);
+          bestTypeReason = `Listing category matched: ${propType === 'new_project' ? 'New Project' : 'Resale'}`;
+        } else if (lt === 'resale_residential' && propType === 'resale') {
+          bestTypeScore = Math.max(bestTypeScore, 25);
+          bestTypeReason = 'Resale Residential inventory match';
+        } else if (lt === 'resale_residential' && propType === 'new_project') {
+          if (bestTypeScore < 15) {
+            bestTypeScore = 15;
+            bestTypeReason = 'Residential purchase inventory match';
+          }
+        } else if (lt === 'new_project' && propType === 'new_project') {
+          bestTypeScore = Math.max(bestTypeScore, 25);
+          bestTypeReason = 'New Project launch inventory match';
+        } else if (lt === 'new_project' && propType === 'resale') {
+          if (bestTypeScore < 15) {
+            bestTypeScore = 15;
+            bestTypeReason = 'Residential purchase inventory match';
+          }
+        } else if (lt === 'rent' && propType === 'rental') {
+          bestTypeScore = Math.max(bestTypeScore, 25);
+          bestTypeReason = 'Rental property match';
+        } else if (
+          (lt === 'commercial' ||
+            lt === 'commercial_rent' ||
+            lt === 'commercial_sell' ||
+            lt === 'commercial_new_project') &&
+          propType === 'commercial'
+        ) {
+          bestTypeScore = Math.max(bestTypeScore, 25);
+          bestTypeReason = 'Commercial asset match';
+        } else if (lt === 'commercial_rent' && propType === 'rental') {
+          if (bestTypeScore < 18) {
+            bestTypeScore = 18;
+            bestTypeReason = 'Commercial / rental inventory match';
+          }
+        } else if (lt === 'commercial_new_project' && propType === 'new_project') {
+          if (bestTypeScore < 18) {
+            bestTypeScore = 18;
+            bestTypeReason = 'New project inventory match';
+          }
+        }
+      }
+      if (bestTypeScore > 0) {
+        score += bestTypeScore;
+        reasons.push(bestTypeReason);
       }
 
       // Criteria 3: Budget Matching (+/- 15%) (25 points)

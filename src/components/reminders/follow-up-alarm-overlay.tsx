@@ -47,6 +47,32 @@ export function FollowUpAlarmOverlay() {
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const lastSpokenReminderRef = useRef<Record<string, number>>({});
+
+  const speakOverdueAlert = (reminder: OverdueFollowUp) => {
+    if (isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const nowMs = Date.now();
+      const prevMs = lastSpokenReminderRef.current[reminder.id] || 0;
+      if (nowMs - prevMs < 45000) return;
+      lastSpokenReminderRef.current[reminder.id] = nowMs;
+
+      window.speechSynthesis.cancel();
+      const clientName = reminder.lead?.full_name || 'Client';
+      const mins = Math.max(0, Number(reminder.overdue_minutes || 0));
+      const msg =
+        mins > 0
+          ? `Attention! Overdue follow-up for ${clientName}, overdue by ${mins} minutes. Please call immediately.`
+          : `Attention! Follow-up due now for ${clientName}. Please call immediately.`;
+      const utterance = new SpeechSynthesisUtterance(msg);
+      utterance.rate = 0.95;
+      utterance.pitch = 1.05;
+      utterance.volume = 1.0;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // ignore speech autoplay blocks
+    }
+  };
 
   // Play a loud synthetic pulsing alarm chime via Web Audio API (zero external mp3 needed)
   const playAlarmTone = () => {
@@ -96,7 +122,7 @@ export function FollowUpAlarmOverlay() {
 
   const checkReminders = async () => {
     try {
-      const res = await fetch('/api/follow-ups/reminders');
+      const res = await fetch('/api/follow-ups/reminders', { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         const list: OverdueFollowUp[] = json.reminders || [];
@@ -119,12 +145,19 @@ export function FollowUpAlarmOverlay() {
     return () => clearInterval(interval);
   }, []);
 
-  // Alarm sound interval when active reminder is visible
+  // Alarm sound + voice interval when active reminder is visible
   useEffect(() => {
     if (activeReminder && !isMuted) {
       playAlarmTone();
-      audioIntervalRef.current = setInterval(playAlarmTone, 4000);
+      speakOverdueAlert(activeReminder);
+      audioIntervalRef.current = setInterval(() => {
+        playAlarmTone();
+        speakOverdueAlert(activeReminder);
+      }, 4000);
     } else {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
       if (audioIntervalRef.current) {
         clearInterval(audioIntervalRef.current);
         audioIntervalRef.current = null;

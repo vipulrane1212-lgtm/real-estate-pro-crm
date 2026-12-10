@@ -152,6 +152,59 @@ export async function GET(request: Request) {
       ['available']
     );
 
+    const fuFilter = !canSeeTeamStats && auth.employeeId ? 'AND f.assigned_to = $1' : '';
+    const svFilter = !canSeeTeamStats && auth.employeeId ? 'AND v.assigned_to = $1' : '';
+    const taskParams = !canSeeTeamStats && auth.employeeId ? [auth.employeeId] : [];
+
+    const [assignedFollowUps, assignedSiteVisits] = await Promise.all([
+      query<{
+        id: string;
+        lead_id: string;
+        lead_name: string | null;
+        lead_phone: string | null;
+        follow_up_type: string;
+        scheduled_at: string;
+        remarks: string | null;
+        assigned_name: string | null;
+        is_overdue: boolean;
+      }>(
+        `SELECT f.id, f.lead_id, l.full_name AS lead_name, l.phone AS lead_phone,
+                f.follow_up_type, f.scheduled_at, f.remarks,
+                COALESCE(p.full_name, 'Owner (Self)') AS assigned_name,
+                (f.scheduled_at < now()) AS is_overdue
+         FROM public.follow_ups f
+         LEFT JOIN public.leads l ON f.lead_id = l.id
+         LEFT JOIN public.employees e ON f.assigned_to = e.id
+         LEFT JOIN public.profiles p ON e.user_id = p.id
+         WHERE f.status = 'pending' ${followUpDemoCond.replace(/is_demo/g, 'f.is_demo')} ${fuFilter}
+         ORDER BY f.scheduled_at ASC
+         LIMIT 8`,
+        taskParams
+      ),
+      query<{
+        id: string;
+        lead_id: string;
+        lead_name: string | null;
+        property_title: string | null;
+        visit_date: string;
+        assigned_name: string | null;
+      }>(
+        `SELECT v.id, v.lead_id, l.full_name AS lead_name, pr.title AS property_title,
+                v.visit_date, COALESCE(p.full_name, 'Owner (Self)') AS assigned_name
+         FROM public.site_visits v
+         LEFT JOIN public.leads l ON v.lead_id = l.id
+         LEFT JOIN public.properties pr ON v.property_id = pr.id
+         LEFT JOIN public.employees e ON v.assigned_to = e.id
+         LEFT JOIN public.profiles p ON e.user_id = p.id
+         WHERE v.status = 'scheduled'
+           AND (v.visit_date AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
+           ${visitDemoCond.replace(/is_demo/g, 'v.is_demo')} ${svFilter}
+         ORDER BY v.visit_date ASC
+         LIMIT 8`,
+        taskParams
+      ),
+    ]);
+
     let ownerFinancials: OwnerDashboardFinancials | null = null;
     if (auth.isSuperAdmin) {
       try {
@@ -179,6 +232,8 @@ export async function GET(request: Request) {
       stats,
       leadsBySource,
       recentActivity: recentActivityRows || [],
+      assignedFollowUps: assignedFollowUps || [],
+      assignedSiteVisits: assignedSiteVisits || [],
       ownerFinancials,
       includeDemo,
     });

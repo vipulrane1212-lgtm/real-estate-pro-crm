@@ -3,8 +3,9 @@ import { canUsePrivilege, getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { Lead } from '@/lib/supabase/types';
 import { findDuplicateLead, normalizePhone } from '@/lib/leads/duplicate-check';
-import { normalizeLeadType } from '@/lib/leads/lead-types';
+import { normalizeLeadType, normalizeLeadTypes } from '@/lib/leads/lead-types';
 import { shouldIncludeDemo } from '@/lib/db/demo-filter';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,8 +71,8 @@ export async function GET(request: Request) {
     }
 
     if (type && type !== 'all') {
-      params.push(type);
-      conditions.push(`l.lead_type = $${params.length}`);
+      params.push(normalizeLeadType(type));
+      conditions.push(`($${params.length} = ANY(COALESCE(l.lead_types, ARRAY[l.lead_type]::text[])) OR l.lead_type = $${params.length})`);
     }
 
     if (location && location !== 'all') {
@@ -114,6 +115,7 @@ export async function GET(request: Request) {
         l.source_detail,
         l.is_demo,
         l.lead_type,
+        COALESCE(l.lead_types, ARRAY[COALESCE(NULLIF(l.lead_type, ''), 'buy')]::text[]) as lead_types,
         l.budget_min,
         l.budget_max,
         l.property_type,
@@ -238,6 +240,7 @@ export async function POST(request: Request) {
       email,
       alternate_phone,
       lead_type = 'buy',
+      lead_types,
       status = 'new',
       source = 'manual',
       source_detail,
@@ -291,7 +294,8 @@ export async function POST(request: Request) {
     const targetAssignedTo = canReassign
       ? requestedAssignee || (!canSeeAllLeads ? auth.employeeId : null)
       : auth.employeeId;
-    const normalizedLeadType = normalizeLeadType(lead_type);
+    const normalizedLeadTypes = normalizeLeadTypes(lead_types, lead_type);
+    const normalizedLeadType = normalizedLeadTypes[0] || 'buy';
 
     // Normalized phone
     const { normalized } = normalizePhone(phone);
@@ -304,6 +308,7 @@ export async function POST(request: Request) {
         phone,
         alternate_phone,
         lead_type,
+        lead_types,
         status,
         source,
         source_detail,
@@ -317,7 +322,7 @@ export async function POST(request: Request) {
         remarks,
         assigned_to,
         created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
       RETURNING *
     `;
 
@@ -327,6 +332,7 @@ export async function POST(request: Request) {
       finalPhone,
       alternate_phone?.trim() || null,
       normalizedLeadType,
+      normalizedLeadTypes,
       status || 'new',
       source || 'manual',
       source_detail?.trim() || null,
@@ -343,6 +349,18 @@ export async function POST(request: Request) {
     ]);
 
     const lead = inserted[0];
+
+    if (lead && targetAssignedTo) {
+      await createEmployeeNotification({
+        employeeId: targetAssignedTo,
+        actorUserId: auth.userId,
+        type: 'lead_assigned',
+        title: `New Lead Assigned: ${lead.full_name}`,
+        message: `${lead.phone}${lead.location ? ` • ${lead.location}` : ''} assigned by ${auth.employeeName}.`,
+        linkUrl: '/leads',
+        entityId: lead.id,
+      });
+    }
 
     // Log to lead_history
     if (lead) {

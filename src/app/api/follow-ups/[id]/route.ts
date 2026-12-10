@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { FollowUp } from '@/lib/supabase/types';
+import { createEmployeeNotification } from '@/lib/notifications/create-notification';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,6 +113,20 @@ export async function PATCH(
 
     const updatedRows = await query<FollowUp>(updateSql, values);
     const updated = updatedRows[0];
+
+    if (updated?.assigned_to && updated.assigned_to !== existing.assigned_to) {
+      const leadInfo = await query<{ full_name: string }>('SELECT full_name FROM public.leads WHERE id = $1 LIMIT 1', [updated.lead_id]);
+      const leadName = leadInfo[0]?.full_name || 'Client';
+      await createEmployeeNotification({
+        employeeId: updated.assigned_to,
+        actorUserId: auth.userId,
+        type: 'follow_up_assigned',
+        title: `Follow-up Assigned: ${leadName}`,
+        message: `${(updated.follow_up_type || 'call').toUpperCase()} follow-up assigned to you by ${auth.employeeName}.`,
+        linkUrl: '/follow-ups',
+        entityId: updated.id,
+      });
+    }
 
     // Log to lead_history
     if (status === 'completed') {

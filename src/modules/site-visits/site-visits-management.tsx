@@ -32,8 +32,12 @@ const STATUS_CONFIG: Record<SiteVisitStatus, { label: string; color: string }> =
 };
 
 export function SiteVisitsManagement() {
-  const { isSuperAdmin, canModule } = useAuth();
-  const canViewEmployees = isSuperAdmin || canModule('employees', 'view');
+  const { isSuperAdmin, canModule, canSpecial, isLoading: authLoading } = useAuth();
+  const canViewEmployees =
+    isSuperAdmin ||
+    canModule('employees', 'view') ||
+    canSpecial('reassign_leads') ||
+    canSpecial('view_all_leads');
 
   const [visits, setVisits] = useState<SiteVisit[]>([]);
   const [leads, setLeads] = useState<Array<{ id: string; full_name: string; phone: string }>>([]);
@@ -61,7 +65,7 @@ export function SiteVisitsManagement() {
         params.set('status', 'completed');
       }
 
-      const res = await fetch(`/api/site-visits?${params.toString()}`);
+      const res = await fetch(`/api/site-visits?${params.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setVisits(data.visits || []);
@@ -74,9 +78,9 @@ export function SiteVisitsManagement() {
   const fetchPrerequisites = async () => {
     try {
       const [leadsRes, propsRes, empsRes] = await Promise.all([
-        fetch('/api/leads'),
-        fetch('/api/properties'),
-        canViewEmployees ? fetch('/api/employees') : Promise.resolve(null),
+        fetch('/api/leads', { cache: 'no-store' }),
+        fetch('/api/properties', { cache: 'no-store' }),
+        canViewEmployees ? fetch('/api/employees', { cache: 'no-store' }) : Promise.resolve(null),
       ]);
 
       if (leadsRes.ok) {
@@ -97,6 +101,7 @@ export function SiteVisitsManagement() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     const init = async () => {
       setIsLoading(true);
       await Promise.all([fetchVisits(), fetchPrerequisites()]);
@@ -109,7 +114,7 @@ export function SiteVisitsManagement() {
     };
     window.addEventListener('diksha_demo_toggle', handleToggle);
     return () => window.removeEventListener('diksha_demo_toggle', handleToggle);
-  }, [filterTab]);
+  }, [filterTab, authLoading, canViewEmployees]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);

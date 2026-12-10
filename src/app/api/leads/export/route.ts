@@ -5,6 +5,7 @@ import {
   getAuthContext,
 } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
+import { normalizeLeadType } from '@/lib/leads/lead-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,8 +59,8 @@ export async function GET(request: Request) {
     }
 
     if (type && type !== 'all') {
-      params.push(type);
-      conditions.push(`l.lead_type = $${params.length}`);
+      params.push(normalizeLeadType(type));
+      conditions.push(`($${params.length} = ANY(COALESCE(l.lead_types, ARRAY[l.lead_type]::text[])) OR l.lead_type = $${params.length})`);
     }
 
     if (location && location !== 'all') {
@@ -76,6 +77,7 @@ export async function GET(request: Request) {
         l.phone,
         l.email,
         l.lead_type,
+        ARRAY_TO_STRING(COALESCE(l.lead_types, ARRAY[COALESCE(NULLIF(l.lead_type, ''), 'buy')]::text[]), ', ') AS lead_types_label,
         l.status,
         l.source,
         l.budget_min,
@@ -98,6 +100,7 @@ export async function GET(request: Request) {
       phone: string;
       email: string | null;
       lead_type: string;
+      lead_types_label?: string;
       status: string;
       source: string;
       budget_min: number | null;
@@ -137,7 +140,7 @@ export async function GET(request: Request) {
           escapeCSV(r.full_name),
           escapeCSV(r.phone),
           escapeCSV(r.email),
-          escapeCSV(r.lead_type),
+          escapeCSV(r.lead_types_label || r.lead_type),
           escapeCSV(r.status),
           escapeCSV(r.source),
           escapeCSV(r.budget_min),

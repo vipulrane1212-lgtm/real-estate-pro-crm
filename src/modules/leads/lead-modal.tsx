@@ -4,8 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Lead, LeadType, LeadStatus, LeadSource } from '@/lib/supabase/types';
-import { LEAD_TYPE_OPTIONS } from '@/lib/leads/lead-types';
-import { Users, Phone, Mail, MapPin, IndianRupee, Tag, Building2, FileText, AlertCircle } from 'lucide-react';
+import { LEAD_TYPE_OPTIONS, getLeadTypesList } from '@/lib/leads/lead-types';
+import { Users, Phone, Mail, MapPin, IndianRupee, Tag, Building2, FileText, AlertCircle, Check } from 'lucide-react';
 
 interface LeadModalProps {
   isOpen: boolean;
@@ -69,7 +69,7 @@ export function LeadModal({
   const [phone, setPhone] = useState('');
   const [alternatePhone, setAlternatePhone] = useState('');
   const [email, setEmail] = useState('');
-  const [leadType, setLeadType] = useState<LeadType>('buy');
+  const [leadTypes, setLeadTypes] = useState<LeadType[]>(['buy']);
   const [status, setStatus] = useState<LeadStatus>('new');
   const [source, setSource] = useState<LeadSource>('website');
   const [sourceDetail, setSourceDetail] = useState('');
@@ -100,7 +100,7 @@ export function LeadModal({
         setPhone(initialLead.phone || '');
         setAlternatePhone(initialLead.alternate_phone || '');
         setEmail(initialLead.email || '');
-        setLeadType(initialLead.lead_type || 'buy');
+        setLeadTypes(getLeadTypesList(initialLead));
         setStatus(initialLead.status || 'new');
         setSource(initialLead.source || 'website');
         setSourceDetail(initialLead.source_detail || '');
@@ -116,7 +116,7 @@ export function LeadModal({
         setPhone('');
         setAlternatePhone('');
         setEmail('');
-        setLeadType('buy');
+        setLeadTypes(['buy']);
         setStatus('new');
         setSource('website');
         setSourceDetail('');
@@ -165,12 +165,14 @@ export function LeadModal({
     setErrorMessage('');
 
     try {
+      const selectedTypes: LeadType[] = leadTypes.length > 0 ? leadTypes : ['buy'];
       const payload = {
         full_name: fullName.trim(),
         phone: phone.trim(),
         alternate_phone: alternatePhone.trim() || null,
         email: email.trim() || null,
-        lead_type: leadType,
+        lead_type: selectedTypes[0],
+        lead_types: selectedTypes,
         status,
         source,
         source_detail: sourceDetail.trim() || null,
@@ -349,24 +351,42 @@ export function LeadModal({
           </div>
         </div>
 
-        {/* Lead Classification & Pipeline Stage */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-700">
-              Lead Type
-            </label>
-            <select
-              value={leadType}
-              onChange={(e) => setLeadType(e.target.value as LeadType)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            >
-              {LEAD_TYPES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+        {/* Lead Types (Multi-Select) */}
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            Lead Type (Select one or multiple)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {LEAD_TYPES.map((t) => {
+              const isSelected = leadTypes.includes(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setLeadTypes((prev) => {
+                      if (prev.includes(t.id)) {
+                        return prev.length > 1 ? prev.filter((item) => item !== t.id) : prev;
+                      }
+                      return [...prev, t.id];
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    isSelected
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {isSelected && <Check className="h-3.5 w-3.5 text-amber-400" />}
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
+
+        {/* Pipeline Stage & Lead Source */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-700">
