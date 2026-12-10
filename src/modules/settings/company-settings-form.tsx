@@ -48,7 +48,7 @@ export function CompanySettingsForm() {
   useEffect(() => {
     async function loadSettings() {
       try {
-        const res = await fetch('/api/settings/company');
+        const res = await fetch('/api/settings/company', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data.settings) {
@@ -94,15 +94,37 @@ export function CompanySettingsForm() {
         throw new Error(data.error || 'Failed to upload logo image');
       }
 
-      setFormData(prev => ({
-        ...prev,
-        logoUrl: data.publicUrl || data.filePath,
-      }));
+      const uploadedLogoUrl = data.publicUrl || data.filePath;
+      const nextForm = {
+        ...formData,
+        logoUrl: uploadedLogoUrl,
+      };
+      setFormData(nextForm);
 
-      setStatusMessage({
-        type: 'success',
-        text: 'Logo uploaded successfully. Click Save Changes to apply.',
+      // Immediately persist logoUrl to Postgres so switching pages never loses it
+      const saveRes = await fetch('/api/settings/company', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextForm),
       });
+      if (saveRes.ok) {
+        const saveData = await saveRes.json();
+        if (saveData.settings) {
+          setSettings(saveData.settings);
+          window.dispatchEvent(
+            new CustomEvent('diksha_company_settings_updated', { detail: saveData.settings })
+          );
+        }
+        setStatusMessage({
+          type: 'success',
+          text: 'Company logo uploaded and saved across the CRM.',
+        });
+      } else {
+        setStatusMessage({
+          type: 'success',
+          text: 'Logo uploaded. Click Save Changes to apply.',
+        });
+      }
     } catch (err: unknown) {
       setStatusMessage({
         type: 'error',
@@ -134,6 +156,9 @@ export function CompanySettingsForm() {
       }
 
       setSettings(data.settings);
+      window.dispatchEvent(
+        new CustomEvent('diksha_company_settings_updated', { detail: data.settings })
+      );
       setStatusMessage({
         type: 'success',
         text: 'Diksha Real Estate profile updated successfully.',

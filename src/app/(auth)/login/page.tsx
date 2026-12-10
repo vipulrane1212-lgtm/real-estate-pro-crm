@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Building, Lock, Mail, AlertCircle, ArrowRight, Smartphone, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,24 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [branding, setBranding] = useState<{ companyName: string; logoUrl: string | null }>({
+    companyName: 'Diksha Real Estate',
+    logoUrl: null,
+  });
+
+  useEffect(() => {
+    fetch('/api/settings/company', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.settings) {
+          setBranding({
+            companyName: data.settings.company_name || 'Diksha Real Estate',
+            logoUrl: data.settings.logo_url || null,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,11 +66,20 @@ export default function LoginPage() {
     <div className="sm:mx-auto sm:w-full sm:max-w-md px-4">
       {/* Brand Header */}
       <div className="text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0f172a] text-amber-400 shadow-md ring-4 ring-amber-500/10">
-          <Building className="h-7 w-7" />
-        </div>
+        {branding.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={branding.logoUrl}
+            alt={branding.companyName}
+            className="mx-auto h-16 w-16 rounded-2xl object-contain bg-white p-1.5 shadow-md ring-4 ring-amber-500/10 border border-slate-200"
+          />
+        ) : (
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0f172a] text-amber-400 shadow-md ring-4 ring-amber-500/10">
+            <Building className="h-7 w-7" />
+          </div>
+        )}
         <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Diksha Real Estate
+          {branding.companyName}
         </h2>
         <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-amber-700">
           Enterprise CRM & Operations Portal

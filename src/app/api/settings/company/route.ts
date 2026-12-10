@@ -13,7 +13,10 @@ export async function GET() {
         'SELECT * FROM public.company_settings ORDER BY created_at ASC LIMIT 1'
       );
       if (rows.length) {
-        return NextResponse.json({ settings: rows[0] });
+        return NextResponse.json(
+          { settings: rows[0] },
+          { headers: { 'Cache-Control': 'no-store' } }
+        );
       }
     } catch {
       // Supabase fallback
@@ -77,7 +80,7 @@ export async function PUT(request: Request) {
              email = $6,
              website = $7,
              updated_at = now()
-         WHERE id = (SELECT id FROM public.company_settings LIMIT 1)
+         WHERE id = (SELECT id FROM public.company_settings ORDER BY created_at ASC LIMIT 1)
          RETURNING *`,
         [companyName, logoUrl || null, phone || null, whatsappNumber || null, address || null, email || null, website || null]
       );

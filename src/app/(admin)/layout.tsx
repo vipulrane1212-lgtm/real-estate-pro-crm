@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/modules/auth/auth-context';
 import { DemoDataProvider } from '@/modules/demo/demo-data-context';
 import { Sidebar } from '@/components/layout/sidebar';
@@ -12,6 +12,43 @@ import { VoiceAlertAnnouncer } from '@/components/reminders/voice-alert-announce
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const { profile, user, role } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [companyBranding, setCompanyBranding] = useState<{
+    companyName: string;
+    logoUrl: string | null;
+  }>({
+    companyName: 'Diksha Real Estate',
+    logoUrl: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings/company', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.settings) {
+          setCompanyBranding({
+            companyName: data.settings.company_name || 'Diksha Real Estate',
+            logoUrl: data.settings.logo_url || null,
+          });
+        }
+      })
+      .catch(() => {});
+
+    const handleUpdate = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail) {
+        setCompanyBranding({
+          companyName: detail.company_name || 'Diksha Real Estate',
+          logoUrl: detail.logo_url || null,
+        });
+      }
+    };
+    window.addEventListener('diksha_company_settings_updated', handleUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener('diksha_company_settings_updated', handleUpdate);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-[#f8fafc] overflow-x-clip">
@@ -23,7 +60,8 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
         userRole={role}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        companyName="Diksha Real Estate"
+        companyName={companyBranding.companyName}
+        logoUrl={companyBranding.logoUrl}
       />
 
       {/* Main App Container */}
