@@ -3,6 +3,7 @@ import { getAuthContext } from '@/lib/auth/api-auth';
 import { query } from '@/lib/db';
 import { AttendanceRecord } from '@/lib/supabase/types';
 import { getPayrollSettings } from '@/lib/payroll/monthly-automation';
+import { createAdminClient } from '@/lib/supabase/admin';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -54,9 +55,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Handle base64 camera snapshot saved to local uploads
+    // Handle base64 camera snapshot: local disk -> Supabase Storage -> inline data URL fallback
     if (!finalSelfieUrl && selfie_base64) {
-      const base64Data = String(selfie_base64).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+      const rawDataUrl = String(selfie_base64);
+      const base64Data = rawDataUrl.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
       const buffer = Buffer.from(base64Data, 'base64');
       if (!buffer || buffer.length < 100) {
         return NextResponse.json(
@@ -66,10 +68,35 @@ export async function POST(request: Request) {
       }
       const timestamp = Date.now();
       const filename = `selfie-${timestamp}.jpg`;
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'attendance', auth.userId);
-      await fs.mkdir(uploadDir, { recursive: true });
-      await fs.writeFile(path.join(uploadDir, filename), buffer);
-      finalSelfieUrl = `/uploads/attendance/${auth.userId}/${filename}`;
+      try {
+        const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'attendance', auth.userId);
+        await fs.mkdir(uploadDir, { recursive: true });
+        await fs.writeFile(path.join(uploadDir, filename), buffer);
+        finalSelfieUrl = `/uploads/attendance/${auth.userId}/${filename}`;
+      } catch (fsErr) {
+        console.warn('Local attendance selfie write failed, trying Supabase Storage:', fsErr);
+        try {
+          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+          if (supabaseUrl && !supabaseUrl.includes('placeholder')) {
+            const adminSupabase = createAdminClient();
+            const storagePath = `${auth.userId}/${filename}`;
+            const { error: upErr } = await adminSupabase.storage
+              .from('attendance')
+              .upload(storagePath, buffer, { contentType: 'image/jpeg', upsert: true });
+            if (!upErr) {
+              const { data: urlData } = adminSupabase.storage.from('attendance').getPublicUrl(storagePath);
+              finalSelfieUrl = urlData.publicUrl;
+            }
+          }
+        } catch (sbErr) {
+          console.warn('Supabase attendance selfie upload failed, using data URL fallback:', sbErr);
+        }
+        if (!finalSelfieUrl) {
+          finalSelfieUrl = rawDataUrl.startsWith('data:image/')
+            ? rawDataUrl
+            : `data:image/jpeg;base64,${base64Data}`;
+        }
+      }
     }
 
     // 3. Strict Single Check-in Per Day Enforcement (IST Calendar Date)
