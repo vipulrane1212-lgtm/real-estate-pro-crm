@@ -78,8 +78,18 @@ export function CompanySettingsForm() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.size > 5 * 1024 * 1024) {
+      setStatusMessage({
+        type: 'error',
+        text: `Image is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Please upload a logo under 5MB.`,
+      });
+      if (e.target) e.target.value = '';
+      return;
+    }
+
     try {
       setIsUploading(true);
+      setStatusMessage(null);
       const uploadData = new FormData();
       uploadData.append('file', file);
       uploadData.append('bucket', 'company-assets');
@@ -89,9 +99,9 @@ export function CompanySettingsForm() {
         body: uploadData,
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to upload logo image');
+        throw new Error(data.error || `Upload failed (HTTP ${res.status})`);
       }
 
       const uploadedLogoUrl = data.publicUrl || data.filePath;
@@ -108,7 +118,7 @@ export function CompanySettingsForm() {
         body: JSON.stringify(nextForm),
       });
       if (saveRes.ok) {
-        const saveData = await saveRes.json();
+        const saveData = await saveRes.json().catch(() => ({}));
         if (saveData.settings) {
           setSettings(saveData.settings);
           window.dispatchEvent(
