@@ -14,7 +14,12 @@ export async function GET() {
       );
       if (rows.length) {
         return NextResponse.json(
-          { settings: rows[0] },
+          {
+            settings: {
+              ...rows[0],
+              logo_url: rows[0].logo_url || '/diksha-logo.jpg',
+            },
+          },
           { headers: { 'Cache-Control': 'no-store' } }
         );
       }
@@ -23,7 +28,12 @@ export async function GET() {
       const supabase = await createClient();
       const { data } = await supabase.from('company_settings').select('*').limit(1).maybeSingle();
       if (data) {
-        return NextResponse.json({ settings: data });
+        return NextResponse.json({
+          settings: {
+            ...data,
+            logo_url: data.logo_url || '/diksha-logo.jpg',
+          },
+        });
       }
     }
 
@@ -31,7 +41,7 @@ export async function GET() {
       settings: {
         id: 'default',
         company_name: 'Diksha Real Estate',
-        logo_url: null,
+        logo_url: '/diksha-logo.jpg',
         phone: '+91 98765 43210',
         whatsapp_number: '+91 98765 43210',
         address: 'Level 8, Supreme Chambers, Andheri West, Mumbai, Maharashtra 400053',

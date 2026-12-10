@@ -17,7 +17,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
     logoUrl: string | null;
   }>({
     companyName: 'Diksha Real Estate',
-    logoUrl: null,
+    logoUrl: '/diksha-logo.jpg',
   });
 
   useEffect(() => {
@@ -28,7 +28,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
         if (active && data?.settings) {
           setCompanyBranding({
             companyName: data.settings.company_name || 'Diksha Real Estate',
-            logoUrl: data.settings.logo_url || null,
+            logoUrl: data.settings.logo_url || '/diksha-logo.jpg',
           });
         }
       })
@@ -39,7 +39,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
       if (detail) {
         setCompanyBranding({
           companyName: detail.company_name || 'Diksha Real Estate',
-          logoUrl: detail.logo_url || null,
+          logoUrl: detail.logo_url || '/diksha-logo.jpg',
         });
       }
     };

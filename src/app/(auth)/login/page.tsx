@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [branding, setBranding] = useState<{ companyName: string; logoUrl: string | null }>({
     companyName: 'Diksha Real Estate',
-    logoUrl: null,
+    logoUrl: '/diksha-logo.jpg',
   });
 
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function LoginPage() {
         if (data?.settings) {
           setBranding({
             companyName: data.settings.company_name || 'Diksha Real Estate',
-            logoUrl: data.settings.logo_url || null,
+            logoUrl: data.settings.logo_url || '/diksha-logo.jpg',
           });
         }
       })
